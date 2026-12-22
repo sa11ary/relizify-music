@@ -26,3 +26,19 @@ test("Mini App exposes three tabs and safe artwork fallback",async()=>{
  for(const id of ["discoverTab","followingTab","releasesTab","followingReleases","curatedReleases"])assert.ok(html.includes('id="'+id+'"'));
  assert.match(html,/img\.onerror=/);assert.match(html,/не выдуманные релизы/);
 });
+
+test("Mini App listening links use Spotify search, not Apple Music",async()=>{
+ const fs=await import("node:fs/promises");
+ const html=await fs.readFile(new URL("../src/miniapp.html",import.meta.url),"utf8");
+ assert.match(html,/https:\/\/open\.spotify\.com\/search\//);
+ assert.match(html,/Найти в Spotify/);
+ assert.doesNotMatch(html,/Смотреть в Apple Music/);
+});
+test("global MusicBrainz gate is configured in both production and preview",async()=>{
+ const fs=await import("node:fs/promises");
+ const config=await fs.readFile(new URL("../wrangler.toml",import.meta.url),"utf8");
+ assert.match(config,/\[previews\.vars\]/);
+ assert.match(config,/\[\[previews\.d1_databases\]\]/);
+ assert.match(config,/\[\[previews\.durable_objects\.bindings\]\]/);
+ assert.match(config,/new_sqlite_classes = \["MusicBrainzGate"\]/);
+});
