@@ -1,4 +1,5 @@
 import miniappHtml from "./miniapp.html";
+import {releaseFeed,CURATED_ARTISTS} from "./releases.js";
 import {musicbrainz,searchArtists,CatalogUnavailable} from "./catalog.js";
 const authError=(message,status=401)=>json({error:message},status);
 async function telegramUser(request,env){
@@ -22,6 +23,17 @@ async function miniappApi(request,env,url){
  if(url.pathname==="/api/subscriptions"&&request.method==="GET"){
   const r=await env.DB.prepare("SELECT a.mbid,a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name").bind(chatId).all();
   return json({artists:r.results||[]});
+ }
+ if(url.pathname==="/api/releases"&&request.method==="GET"){
+  const mode=url.searchParams.get("mode");
+  if(mode!=="following"&&mode!=="curated")return authError("Invalid feed mode",400);
+  let names;
+  if(mode==="following"){
+   const r=await env.DB.prepare("SELECT a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name LIMIT 6").bind(chatId).all();
+   names=(r.results||[]).map(a=>a.name);
+  }else names=CURATED_ARTISTS;
+  const feed=await releaseFeed(names);
+  return new Response(JSON.stringify({...feed,mode,limited:names.length===6}),{headers:{"content-type":"application/json","cache-control":"private, max-age=300"}});
  }
  if(url.pathname==="/api/search"&&request.method==="GET"){
   const q=(url.searchParams.get("q")||"").trim();
