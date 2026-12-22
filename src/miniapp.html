@@ -36,6 +36,7 @@ function renderReleases(target,releases){
   const meta=document.createElement('div');meta.className='release-meta';
   const title=document.createElement('strong');title.textContent=r.title;meta.appendChild(title);
   const desc=document.createElement('small');desc.textContent=r.artist+' · '+r.date+' · '+r.type;meta.appendChild(desc);
+  if(r.source==='MusicBrainz'&&/^https:\/\/musicbrainz\.org\/release-group\/[0-9a-f-]{36}$/.test(r.url||'')){const original=document.createElement('a');original.className='release-link';original.href=r.url;original.target='_blank';original.rel='noopener noreferrer';original.textContent='Проверить релиз в MusicBrainz ↗';meta.appendChild(original)}
   {const link=document.createElement('a');link.className='release-link';link.href='https://open.spotify.com/search/'+encodeURIComponent(r.artist+' '+r.title);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Найти в Spotify ↗';meta.appendChild(link)}
   card.appendChild(meta);list.appendChild(card);
  }
