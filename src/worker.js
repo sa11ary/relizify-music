@@ -1,6 +1,6 @@
 export {MusicBrainzGate} from "./musicbrainz-gate.js";
 import miniappHtml from "./miniapp.html";
-import {releaseFeed,CURATED_ARTISTS} from "./releases.js";
+import {releaseFeed,CURATED_ARTISTS,artistArtwork} from "./releases.js";
 import {musicbrainz,searchArtists,CatalogUnavailable} from "./catalog.js";
 const authError=(message,status=401)=>json({error:message},status);
 async function telegramUser(request,env){
@@ -35,6 +35,12 @@ async function miniappApi(request,env,url){
   }else names=CURATED_ARTISTS;
   const feed=await releaseFeed(names);
   return new Response(JSON.stringify({...feed,mode,limited:names.length===6}),{headers:{"content-type":"application/json","cache-control":"private, max-age=300"}});
+ }
+ if(url.pathname==="/api/artist-artwork"&&request.method==="GET"){
+  const name=(url.searchParams.get("name")||"").trim().slice(0,100);
+  if(name.length<2)return authError("Artist name required",400);
+  try{return new Response(JSON.stringify({artwork:await artistArtwork(name)}),{headers:{"content-type":"application/json","cache-control":"private, max-age=3600"}})}
+  catch(_){return json({artwork:null})}
  }
  if(url.pathname==="/api/search"&&request.method==="GET"){
   const q=(url.searchParams.get("q")||"").trim();
