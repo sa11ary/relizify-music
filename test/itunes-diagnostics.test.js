@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {artistReleases,releaseFeed,artwork,confirmedArtist} from "../src/releases.js";
+const now=new Date("2026-12-23T12:00:00Z");
+const record=(artistName="The Weeknd")=>({wrapperType:"collection",collectionType:"Album",artistName,collectionId:987654321,collectionName:"Verified test fixture",releaseDate:"2026-12-10T00:00:00Z",trackCount:1,artworkUrl100:"https://is1-ssl.mzstatic.com/image/thumb/fixture/100x100bb.jpg"});
+const response=results=>Response.json({resultCount:results.length,results});
+test("iTunes 200 with no records is genuinely empty",async()=>{
+ const r=await releaseFeed(["The Weeknd"],{now,fetchImpl:async()=>response([])});
+ assert.equal(r.status,"empty");assert.equal(r.succeeded,1);assert.equal(r.failed,0);
+});
+test("iTunes 503 is unavailable, not empty",async()=>{
+ const r=await releaseFeed(["The Weeknd"],{now,fetchImpl:async()=>new Response("",{status:503})});
+ assert.equal(r.status,"unavailable");assert.equal(r.succeeded,0);assert.equal(r.failureTypes.upstream_5xx,1);
+});
+test("one successful artist and one 429 are partial",async()=>{
+ const r=await releaseFeed(["The Weeknd","Drake"],{now,fetchImpl:async url=>String(url).includes("Drake")?new Response("",{status:429}):response([record()])});
+ assert.equal(r.status,"partial");assert.equal(r.releases.length,1);assert.equal(r.failureTypes.rate_limited,1);
+});
+test("collaboration display name is NOT proof of attribution",async()=>{
+ assert.equal(confirmedArtist(record("Justice & The Weeknd"),"The Weeknd"),false);
+ const r=await artistReleases("The Weeknd",{now,fetchImpl:async()=>response([record("Justice & The Weeknd")])});
+ assert.equal(r.releases.length,0);assert.equal(r.excludedUnverified,1);
+});
+test("exact attribution and artwork URL are accepted",async()=>{
+ const r=await artistReleases("The Weeknd",{now,fetchImpl:async()=>response([record()])});
+ assert.equal(r.releases.length,1);assert.match(r.releases[0].artwork,/300x300bb/);
+ assert.equal(artwork("https://malicious.example/100x100bb.jpg"),null);
+});
+test("invalid payload is diagnosed without exposing URLs or secrets",async()=>{
+ const r=await releaseFeed(["The Weeknd"],{now,fetchImpl:async()=>Response.json({results:"invalid"})});
+ assert.deepEqual(r.failureTypes,{invalid_payload:1});assert.equal(r.status,"unavailable");
+});
+test("UI distinguishes unavailable from empty",async()=>{
+ const fs=await import("node:fs/promises");
+ const html=await fs.readFile(new URL("../src/miniapp.html",import.meta.url),"utf8");
+ assert.match(html,/data\.status==='unavailable'/);assert.match(html,/data\.status==='empty'/);
+ assert.match(html,/img\.onerror=/);assert.match(html,/cover-fallback/);
+});
