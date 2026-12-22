@@ -21,7 +21,7 @@ test("reject other artists, ambiguous dates, old releases, and future releases",
 });
 test("independent catalog returns recent release with exact artist MBID",async()=>{
  const r=await musicBrainzFeed([artist],{now,musicbrainzImpl:async path=>{
-  assert.match(path,/release-group\?artist=/);return {"release-groups":[group()]};
+  assert.match(path,/release-group\?query=/);assert.match(decodeURIComponent(path),/arid:/);return {"release-groups":[group()]};
  }});
  assert.equal(r.status,"results");assert.equal(r.releases.length,1);assert.equal(r.failed,0);
 });
