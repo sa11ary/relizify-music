@@ -1,0 +1,14 @@
+name = "relizify-music"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "relizify-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+APP_NAME = "RELIZIFY MUSIC"
