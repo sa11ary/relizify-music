@@ -39,9 +39,14 @@ async function miniappApi(request,env,url){
    const mb=await musicBrainzFeed(artists,{env});
    if(artists.length&&["unavailable","partial","empty"].includes(mb.status)){
     const apple=await releaseFeed(names);
-    const combined=[...mb.releases,...apple.releases].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36);
+    const seen=new Set();
+    const combined=[...mb.releases,...apple.releases].filter(item=>{
+     const key=[item.artist,item.title,item.date].map(v=>String(v||"").normalize("NFKC").trim().toLocaleLowerCase()).join("|");
+     if(seen.has(key))return false;
+     seen.add(key);return true;
+    }).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36);
     const bothUnavailable=mb.status==="unavailable"&&apple.status==="unavailable";
-    feed={...mb,releases:combined,status:bothUnavailable?"unavailable":mb.failed||apple.failed?"partial":combined.length?"results":"empty",partial:mb.failed>0||apple.failed>0,source:"MusicBrainz + Apple iTunes (independent catalogs; not exhaustive)",appleStatus:apple.status,appleFailureTypes:apple.failureTypes,musicbrainzFailureTypes:mb.failureTypes};
+    feed={...mb,releases:combined,status:bothUnavailable?"unavailable":mb.failed||apple.failed?"partial":combined.length?"results":"empty",partial:mb.failed>0||apple.failed>0,source:"MusicBrainz + Apple iTunes (independent catalogs; not exhaustive)",appleStatus:apple.status,appleChecked:apple.checked,appleSucceeded:apple.succeeded,appleFailed:apple.failed,appleFailureTypes:apple.failureTypes,musicbrainzFailureTypes:mb.failureTypes};
    }else feed=mb;
   }else{
    names=CURATED_ARTISTS;
