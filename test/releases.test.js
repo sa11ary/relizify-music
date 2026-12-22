@@ -42,3 +42,16 @@ test("global MusicBrainz gate is configured in both production and preview",asyn
  assert.match(config,/\[\[previews\.durable_objects\.bindings\]\]/);
  assert.match(config,/new_sqlite_classes = \["MusicBrainzGate"\]/);
 });
+
+test("MusicBrainz Durable Object serializes concurrent calls",async()=>{
+ const {MusicBrainzGate}=await import("../src/musicbrainz-gate.js");
+ const original=globalThis.fetch;const stamps=[];
+ globalThis.fetch=async()=>{stamps.push(Date.now());return new Response('{"artists":[]}')};
+ const storage=new Map();const gate=new MusicBrainzGate({storage:{get:async k=>storage.get(k),put:async(k,v)=>storage.set(k,v)}});
+ try{
+  const url="https://mb-gate.internal/?path="+encodeURIComponent("artist?query=fixture&fmt=json");
+  const responses=await Promise.all([gate.fetch(new Request(url)),gate.fetch(new Request(url))]);
+  assert.equal(responses[0].status,200);assert.equal(responses[1].status,200);
+  assert.ok(stamps[1]-stamps[0]>=1000);
+ }finally{globalThis.fetch=original}
+});
