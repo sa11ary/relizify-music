@@ -1,3 +1,4 @@
+import {releaseFeed,CURATED_ARTISTS} from '../src/releases.js';
 // Read-only public API smoke probe. Never uses bot credentials or D1.
 const endpoint="https://itunes.apple.com/search?"+new URLSearchParams({term:"The Weeknd",entity:"album",media:"music",limit:"100",country:"US"});
 const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
@@ -31,6 +32,10 @@ try{
   report.lookupMismatched=albums.filter(x=>x.artistId!==selected).length;
  }
  console.log(JSON.stringify(report));
+ // Exercise the actual feed algorithm, not just one raw Apple endpoint.
+ const feed=await releaseFeed(CURATED_ARTISTS);
+ console.log(JSON.stringify({feedProbe:true,status:feed.status,checked:feed.checked,succeeded:feed.succeeded,failed:feed.failed,releaseCount:feed.releases.length,lookupUsed:feed.lookupUsed,failureTypes:feed.failureTypes,lookupFailures:feed.lookupFailures,hasArtwork:feed.releases.filter(x=>!!x.artwork).length}));
+ if(feed.succeeded===0)process.exitCode=1;
  if(!response.ok||!Array.isArray(data?.results))process.exitCode=1;
 }catch(e){console.error("Live iTunes probe failed:",e?.name||"unknown");process.exitCode=1}
 finally{clearTimeout(timer)}
