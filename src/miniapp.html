@@ -50,7 +50,7 @@ async function loadFeed(mode,force=false){
  try{
   const data=await api('/api/releases?mode='+mode);
   renderReleases(target,data.releases||[]);
-  const message=data.status==='unavailable'?'Источник недоступен: все запросы завершились ошибкой.':data.status==='partial'?'Часть запросов не удалась: пустая лента не означает отсутствие релизов.':data.status==='empty'?'В полученных результатах за 45 дней подтверждённых релизов нет.':data.status==='no_artists'?'Нет артистов для проверки.':'Релизы найдены.';
+  const message=data.status==='unavailable'?'Источник недоступен: все запросы завершились ошибкой.':data.status==='partial'?'Часть запросов не удалась: пустая лента не означает отсутствие релизов.':data.status==='empty'?'В полученных результатах за 45 дней подтверждённых релизов нет.':data.status==='no_artists'?'Нет артистов для проверки.':data.status==='archive'?'За последние 45 дней новых релизов у выбранных артистов не найдено. Ниже показаны более старые подтверждённые альбомы (до 365 дней), это НЕ новые релизы.':'Релизы найдены.';
   $(state).textContent=message+' Источник: '+data.source+' · Успешно: '+(data.succeeded??'?')+'/'+data.checked+' · Ошибки: '+JSON.stringify(data.failureTypes||{})+(data.appleChecked!==undefined?' · Apple: '+data.appleSucceeded+'/'+data.appleChecked+' · Ошибки Apple: '+JSON.stringify(data.appleFailureTypes||{}):'')+(data.excludedUnverified?' · Неподтверждённых совпадений исключено: '+data.excludedUnverified:'')+(data.limited?' · Показаны первые 6':'')+' · Не является live-лентой.';
   feedLoaded[mode]=data.status!=='unavailable'&&data.status!=='partial';
  }catch(e){$(state).textContent='Не удалось получить релизы: '+e.message}
