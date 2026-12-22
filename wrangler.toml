@@ -56,3 +56,7 @@ database_id = "00000000-0000-0000-0000-000000000000"
 [[previews.durable_objects.bindings]]
 name = "MB_GATE"
 class_name = "MusicBrainzGate"
+
+[[env.preview.durable_objects.bindings]]
+name = "MB_GATE"
+class_name = "MusicBrainzGate"
