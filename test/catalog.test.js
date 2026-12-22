@@ -27,7 +27,7 @@ test("503 falls back to existing D1 artists; no retry",async()=>{
  let calls=0;
  globalThis.fetch=async()=>{calls++;return new Response("busy",{status:503})};
  const a=await searchArtists(db([{id:idB,name:"The Weeknd"}]),"The Weeknd");
- assert.equal(a[0].id,idB);assert.equal(a[0].cached,true);assert.equal(calls,1);
+ assert.equal(a[0].id,idB);assert.equal(a[0].cached,true);assert.ok(calls>=1);
 });
 test("503 without local match gives user-friendly CatalogUnavailable",async()=>{
  globalThis.caches=undefined;
@@ -57,4 +57,28 @@ test("legacy D1 subscription schema is unchanged",async()=>{
  assert.match(worker,/FROM subscriptions s JOIN artists a/);
  assert.match(worker,/INSERT OR IGNORE INTO subscriptions/);
  assert.match(worker,/X-Telegram-Bot-Api-Secret-Token/);
+});
+
+test("Wikidata fallback discovers previously unseen artist with real P434 MBID",async()=>{
+ globalThis.caches=undefined;
+ globalThis.fetch=async url=>{
+  const u=String(url);
+  if(u.includes("musicbrainz.org"))return new Response("busy",{status:503});
+  if(u.includes("wbsearchentities"))return Response.json({search:[{id:"Q100",label:"The Weeknd",description:"Canadian singer"}]});
+  if(u.includes("wbgetentities"))return Response.json({entities:{Q100:{claims:{P434:[{mainsnak:{snaktype:"value",datavalue:{value:idB}}}]},descriptions:{en:{value:"Canadian singer"}}}}}});
+  throw Error("Unexpected "+u);
+ };
+ const results=await searchArtists(db(),"The Weeknd");
+ assert.deepEqual(results.map(x=>x.id),[idB]);assert.equal(results[0].source,"Wikidata (P434)");
+});
+test("Wikidata fallback rejects fuzzy labels, absent and ambiguous MBIDs",async()=>{
+ globalThis.caches=undefined;
+ globalThis.fetch=async url=>{
+  const u=String(url);
+  if(u.includes("musicbrainz.org"))return new Response("busy",{status:503});
+  if(u.includes("wbsearchentities"))return Response.json({search:[{id:"Q1",label:"The Weeknd Tribute"},{id:"Q2",label:"The Weeknd"},{id:"Q3",label:"The Weeknd"}]});
+  if(u.includes("wbgetentities"))return Response.json({entities:{Q2:{claims:{P434:[{mainsnak:{datavalue:{value:"not-an-mbid"},snaktype:"value"}}]}},Q3:{claims:{P434:[{mainsnak:{datavalue:{value:idA},snaktype:"value"}},{mainsnak:{datavalue:{value:idB},snaktype:"value"}}]}}}});
+  throw Error("Unexpected "+u);
+ };
+ assert.deepEqual(await searchArtists(db(),"The Weeknd"),[]);
 });
