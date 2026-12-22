@@ -23,9 +23,11 @@ export function normalizeMusicBrainzGroups(data,artist,now=new Date()){
 }
 export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImpl=musicbrainz}={}){
  const list=(Array.isArray(artists)?artists:[]).filter(a=>a&&MBID.test(a.mbid||"")&&a.name).slice(0,MAX_ARTISTS);
- const releases=[],failures={};let succeeded=0,failed=0,scanned=0,truncated=0;
+ const releases=[],failures={};let succeeded=0,failed=0,scanned=0,truncated=0,shortCircuited=0;
  // Serial requests through the existing DO rate limiter, no parallel bursts.
+ // A 503 on the shared upstream should not trigger five more failing calls.
  for(const artist of list){
+  if(shortCircuited){failed++;failures.catalog_unavailable=(failures.catalog_unavailable||0)+1;continue}
   try{
    const path="release-group?artist="+encodeURIComponent(artist.mbid)+"&limit=100&fmt=json";
    const data=await musicbrainzImpl(path,{env,cacheSeconds:3600});
@@ -36,8 +38,9 @@ export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImp
   }catch(e){
    failed++;const kind=e?.message==="invalid_musicbrainz_payload"?"invalid_payload":"catalog_unavailable";
    failures[kind]=(failures[kind]||0)+1;
+   if(kind==="catalog_unavailable")shortCircuited=1;
   }
  }
  const status=!list.length?"no_artists":!succeeded?"unavailable":failed?"partial":releases.length?"results":"empty";
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,scanned,truncated,source:"MusicBrainz release groups (first 100 per artist; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,upstreamShortCircuited:shortCircuited===1&&failed>1,scanned,truncated,source:"MusicBrainz release groups (first 100 per artist; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
 }
