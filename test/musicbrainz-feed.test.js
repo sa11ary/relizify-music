@@ -8,7 +8,7 @@ const group=(overrides={})=>({id,title:"New verified single","primary-type":"Sin
 test("verified MBID and full recent date produce a real release-group link",()=>{
  const result=normalizeMusicBrainzGroups({"release-groups":[group()]},artist,now);
  assert.equal(result.length,1);assert.equal(result[0].id,"mb:"+id);
- assert.equal(result[0].source,"MusicBrainz");assert.equal(result[0].artwork,null);
+ assert.equal(result[0].source,"MusicBrainz");assert.match(result[0].artwork,/^https:\/\/coverartarchive\.org\/release-group\//);
 });
 test("reject other artists, ambiguous dates, old releases, and future releases",()=>{
  const results=normalizeMusicBrainzGroups({"release-groups":[
