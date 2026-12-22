@@ -34,7 +34,7 @@ try{
  console.log(JSON.stringify(report));
  // Exercise the actual feed algorithm, not just one raw Apple endpoint.
  const feed=await releaseFeed(CURATED_ARTISTS);
- console.log(JSON.stringify({feedProbe:true,status:feed.status,checked:feed.checked,succeeded:feed.succeeded,failed:feed.failed,releaseCount:feed.releases.length,lookupUsed:feed.lookupUsed,failureTypes:feed.failureTypes,lookupFailures:feed.lookupFailures,hasArtwork:feed.releases.filter(x=>!!x.artwork).length}));
+ console.log(JSON.stringify({feedProbe:true,status:feed.status,checked:feed.checked,succeeded:feed.succeeded,failed:feed.failed,releaseCount:feed.releases.length,lookupUsed:feed.lookupUsed,failureTypes:feed.failureTypes,lookupFailures:feed.lookupFailures,trackFailures:feed.trackFailures,trackDiscoveryCount:feed.trackDiscoveryCount,hasArtwork:feed.releases.filter(x=>!!x.artwork).length}));
  if(feed.succeeded===0)process.exitCode=1;
  if(!response.ok||!Array.isArray(data?.results))process.exitCode=1;
 }catch(e){console.error("Live iTunes probe failed:",e?.name||"unknown");process.exitCode=1}
