@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {artistReleases,releaseFeed,artwork,confirmedArtist} from "../src/releases.js";
+import {artistReleases,releaseFeed,artwork,confirmedArtist,artistArtwork} from "../src/releases.js";
 const now=new Date("2026-12-23T12:00:00Z");
 const record=(artistName="The Weeknd")=>({wrapperType:"collection",collectionType:"Album",artistName,collectionId:987654321,collectionName:"Verified test fixture",releaseDate:"2026-12-10T00:00:00Z",trackCount:1,artworkUrl100:"https://is1-ssl.mzstatic.com/image/thumb/fixture/100x100bb.jpg"});
 const response=results=>Response.json({resultCount:results.length,results});
@@ -95,4 +95,10 @@ test("duplicate candidate IDs with no corroboration never lookup",async()=>{
  };
  const r=await artistReleases("The Weeknd",{now,fetchImpl});
  assert.equal(lookedUp,0);assert.equal(r.lookupUsed,false);
+});
+
+test("artist thumbnail uses only exact attributed album artwork",async()=>{
+ const fetchImpl=async()=>response([record("Justice & The Weeknd"),record()]);
+ assert.match(await artistArtwork("The Weeknd",{fetchImpl}),/300x300bb/);
+ assert.equal(await artistArtwork("Drake",{fetchImpl}),null);
 });
