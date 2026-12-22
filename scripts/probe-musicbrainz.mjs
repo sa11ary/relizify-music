@@ -6,6 +6,8 @@ const fetchImpl=async path=>{
  if(!res.ok)throw Error("MusicBrainz HTTP "+res.status);
  return res.json();
 };
-const r=await musicBrainzFeed([artist],{musicbrainzImpl:fetchImpl});
-console.log(JSON.stringify({source:"MusicBrainz",status:r.status,checked:r.checked,succeeded:r.succeeded,failed:r.failed,releaseCount:r.releases.length,failureTypes:r.failureTypes}));
+let upstreamStatus=null;
+const wrapped=async path=>{try{return await fetchImpl(path)}catch(e){upstreamStatus=String(e?.message||e?.name||"network_error").slice(0,60);throw e}};
+const r=await musicBrainzFeed([artist],{musicbrainzImpl:wrapped});
+console.log(JSON.stringify({source:"MusicBrainz",status:r.status,checked:r.checked,succeeded:r.succeeded,failed:r.failed,releaseCount:r.releases.length,failureTypes:r.failureTypes,upstreamStatus}));
 if(r.succeeded!==1)process.exitCode=1;
