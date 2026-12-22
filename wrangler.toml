@@ -5,7 +5,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "relizify-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "cdc8e522-7323-4333-a31e-8663eb43fd51"
 
 [triggers]
 crons = ["* * * * *"]
