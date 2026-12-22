@@ -157,8 +157,10 @@ async function handleUpdate(env, update) {
     }
     let matches;
     try { matches = await searchArtists(env,name); } catch(err) { if(err instanceof CatalogUnavailable){await reply(env,chatId,err.message);return}throw err }
-    const match = matches[0];
-    if (!match) { await reply(env, chatId, "Артист не найден в MusicBrainz. Попробуй другое написание."); return; }
+    const exact = matches.filter(a=>String(a.name).normalize("NFKC").trim().toLocaleLowerCase()===name.normalize("NFKC").trim().toLocaleLowerCase());
+    if(exact.length>1){await reply(env,chatId,"Найдено несколько исполнителей с таким именем. Открой Mini App и выбери нужного по описанию.");return;}
+    const match = exact[0];
+    if (!match) { await reply(env, chatId, "Не удалось однозначно определить исполнителя. Попробуй точное имя или выбери результат в Mini App."); return; }
     await env.DB.prepare("INSERT OR IGNORE INTO users(chat_id, first_name) VALUES (?, ?)").bind(chatId, msg.from?.first_name || "").run();
     await env.DB.prepare("INSERT OR IGNORE INTO artists(mbid, name) VALUES (?, ?)").bind(match.id, match.name).run();
     await env.DB.prepare("INSERT OR IGNORE INTO subscriptions(chat_id, artist_mbid) VALUES (?, ?)").bind(chatId, match.id).run();
