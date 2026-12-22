@@ -1,0 +1,26 @@
+name: Isolated iTunes diagnostics CI
+on:
+  push:
+    branches: [fix/itunes-feed-diagnostics-19c8247]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture-tests:
+    runs-on: ubuntu-latest
+    env:
+      BOT_TOKEN: "000000:FAKE_TEST_TOKEN"
+      TELEGRAM_WEBHOOK_SECRET: "FAKE_TEST_WEBHOOK_SECRET"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+      - name: Syntax checks
+        run: npm run check:syntax
+      - name: Offline tests
+        run: npm test
+      - name: Isolated dry-run only (never deploy)
+        run: npm run build:preview
