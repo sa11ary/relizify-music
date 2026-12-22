@@ -18,14 +18,15 @@ async function gate(){
  nextRequestAt=Date.now()+1100;
  unlock();
 }
-export async function musicbrainz(path,{cacheSeconds=3600}={}){
+export async function musicbrainz(path,{cacheSeconds=3600,env}={}){
  const url="https://musicbrainz.org/ws/2/"+path;
  const cache=globalThis.caches?.default;
  const key=new Request("https://relizify-cache.invalid/"+path);
  if(cache){const hit=await cache.match(key);if(hit)return hit.json()}
- await gate();
+ if(!env?.MB_GATE && env)throw new CatalogUnavailable();
+ if(!env)await gate(); // fixture-only legacy call; production always uses global gate.
  let response;
- try{response=await fetch(url,{headers,signal:AbortSignal.timeout(6500)})}
+ try{response=env?.MB_GATE ? await env.MB_GATE.get(env.MB_GATE.idFromName("global-musicbrainz")).fetch("https://mb-gate.internal/?path="+encodeURIComponent(path)) : await fetch(url,{headers,signal:AbortSignal.timeout(6500)})}
  catch{throw new CatalogUnavailable()}
  if([429,500,502,503,504].includes(response.status))throw new CatalogUnavailable();
  if(!response.ok)throw new Error("MusicBrainz HTTP "+response.status);
@@ -39,7 +40,7 @@ export async function searchArtists(env,query){
  const q=String(query||"").trim().slice(0,100);
  if(q.length<2)return [];
  try{
-  const data=await musicbrainz("artist?query="+encodeURIComponent('artist:"'+q.replaceAll('"',"")+'"')+"&limit=10&fmt=json",{cacheSeconds:21600});
+  const data=await musicbrainz("artist?query="+encodeURIComponent('artist:"'+q.replaceAll('"',"")+'"')+"&limit=10&fmt=json",{cacheSeconds:21600,env});
   return (data.artists||[]).map(a=>({id:a.id,name:a.name,disambiguation:a.disambiguation||""}));
  }catch(err){
   if(!(err instanceof CatalogUnavailable))throw err;
