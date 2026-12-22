@@ -1,17 +1,25 @@
-// Apple iTunes Search API: public metadata, no Spotify credentials.
-// This is NOT a comprehensive or real-time release feed.
+// Public iTunes metadata only. Not a complete, chronological or real-time release catalog.
 export const CURATED_ARTISTS=["The Weeknd","Taylor Swift","Billie Eilish","Drake","Bad Bunny","Sabrina Carpenter"];
+const DAYS=45;
+const normalized=s=>String(s||"").normalize("NFKC").trim().replace(/\s+/g," ").toLocaleLowerCase();
 export function artwork(url){
  if(typeof url!=="string"||!/^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(url))return null;
  return url.replace(/\d+x\d+bb(?=\.)/,"300x300bb");
 }
+export function confirmedArtist(item,artist){
+ const target=normalized(artist),name=normalized(item.artistName);
+ if(!target||!name)return false;
+ if(name===target)return true;
+ // Search's artistName can contain collaborations. Only accept a contributor
+ // when the API supplies an explicit, unambiguous artist identifier elsewhere.
+ // Never infer identity by substring or split a display-name string.
+ return false;
+}
 export function normalizeReleases(data,artist,now=new Date()){
  const items=Array.isArray(data?.results)?data.results:[];
- const cutoff=now.getTime()-45*86400000;
- const unique=new Map();
+ const cutoff=now.getTime()-DAYS*86400000,unique=new Map();
  for(const item of items){
-  if(item.wrapperType!=="collection"||item.collectionType!=="Album")continue;
-  if(String(item.artistName||"").toLocaleLowerCase()!==artist.toLocaleLowerCase())continue;
+  if(item.wrapperType!=="collection"||item.collectionType!=="Album"||!confirmedArtist(item,artist))continue;
   const date=Date.parse(item.releaseDate||"");
   if(!Number.isFinite(date)||date>now.getTime()||date<cutoff)continue;
   const id=String(item.collectionId||"");
@@ -20,18 +28,31 @@ export function normalizeReleases(data,artist,now=new Date()){
  }
  return [...unique.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
 }
-export async function artistReleases(artist){
- const name=String(artist||"").trim().slice(0,100);
- if(!name)return [];
- const url="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"album",media:"music",limit:"100",country:"US"});
- const res=await fetch(url,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(6000)});
- if(!res.ok)throw Error("iTunes HTTP "+res.status);
- return normalizeReleases(await res.json(),name);
+function failure(error){
+ if(error?.name==="TimeoutError"||error?.name==="AbortError")return "timeout";
+ if(/^iTunes HTTP 429$/.test(error?.message||""))return "rate_limited";
+ if(/^iTunes HTTP 5\d\d$/.test(error?.message||""))return "upstream_5xx";
+ if(/^iTunes HTTP 4\d\d$/.test(error?.message||""))return "upstream_4xx";
+ if(error?.message==="invalid_itunes_payload")return "invalid_payload";
+ return "network_or_unknown";
 }
-export async function releaseFeed(names,{maxArtists=6}={}){
+export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={}){
+ const name=String(artist||"").trim().slice(0,100);
+ if(!name)return {releases:[],resultCount:0,excludedUnverified:0};
+ const url="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"album",media:"music",limit:"100",country:"US"});
+ const res=await fetchImpl(url,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(6000)});
+ if(!res.ok)throw Error("iTunes HTTP "+res.status);
+ const data=await res.json();
+ if(!data||!Array.isArray(data.results)||!Number.isInteger(data.resultCount))throw Error("invalid_itunes_payload");
+ return {releases:normalizeReleases(data,name,now),resultCount:data.resultCount,excludedUnverified:data.results.filter(item=>item.wrapperType==="collection"&&item.collectionType==="Album"&&!confirmedArtist(item,name)).length};
+}
+export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Date()}={}){
  const list=[...new Set(names.filter(Boolean))].slice(0,maxArtists);
- const settled=await Promise.allSettled(list.map(artistReleases));
- const releases=settled.flatMap((r,i)=>r.status==="fulfilled"?r.value:[]);
- const errors=settled.filter(r=>r.status==="rejected").length;
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),partial:errors>0,failed:errors,checked:list.length,source:"Apple iTunes Search API",windowDays:45,generatedAt:new Date().toISOString()};
+ const settled=await Promise.allSettled(list.map(name=>artistReleases(name,{fetchImpl,now})));
+ const releases=settled.flatMap(r=>r.status==="fulfilled"?r.value.releases:[]);
+ const failed=settled.filter(r=>r.status==="rejected").length,success=settled.length-failed;
+ const failureTypes={};
+ for(const result of settled)if(result.status==="rejected"){const kind=failure(result.reason);failureTypes[kind]=(failureTypes[kind]||0)+1}
+ const status=!list.length?"no_artists":!success?"unavailable":failed?"partial":releases.length?"results":"empty";
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded:success,checked:list.length,failureTypes,excludedUnverified:0+settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.excludedUnverified:0),0),source:"Apple iTunes Search API (US search, first 100 matches; not exhaustive)",windowDays:DAYS,generatedAt:now.toISOString()};
 }
