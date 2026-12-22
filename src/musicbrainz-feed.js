@@ -16,7 +16,7 @@ export function normalizeMusicBrainzGroups(data,artist,now=new Date()){
   if(!Number.isFinite(date)||date<cutoff||date>now.getTime())continue;
   const credits=g["artist-credit"];
   if(!Array.isArray(credits)||!credits.some(c=>c?.artist?.id?.toLowerCase()===artist.mbid.toLowerCase()))continue;
-  unique.set(g.id,{id:"mb:"+g.id,title:g.title,artist:artist.name,date:raw,type:g["primary-type"]==="Single"?"Сингл":g["primary-type"]==="EP"?"EP":"Альбом",artwork:null,url:"https://musicbrainz.org/release-group/"+g.id,source:"MusicBrainz"});
+  unique.set(g.id,{id:"mb:"+g.id,title:g.title,artist:artist.name,date:raw,type:g["primary-type"]==="Single"?"Сингл":g["primary-type"]==="EP"?"EP":"Альбом",artwork:"https://coverartarchive.org/release-group/"+g.id+"/front-250",url:"https://musicbrainz.org/release-group/"+g.id,source:"MusicBrainz"});
  }
  return [...unique.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
 }
