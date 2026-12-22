@@ -46,6 +46,6 @@ export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImp
    if(kind==="catalog_unavailable")shortCircuited=1;
   }
  }
- const status=!list.length?"no_artists":!succeeded?"unavailable":failed?"partial":releases.length?"results":"empty";
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,upstreamShortCircuited:shortCircuited===1&&failed>1,scanned,truncated,source:"MusicBrainz date-filtered release-group search (first 100 matches; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
+ const status=!list.length?"no_artists":!succeeded?"unavailable":failed||truncated?"partial":releases.length?"results":"empty";
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0||truncated>0,failed,succeeded,checked:list.length,failureTypes:failures,upstreamShortCircuited:shortCircuited===1&&failed>1,scanned,truncated,source:"MusicBrainz date-filtered release-group search (first 100 matches; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
 }

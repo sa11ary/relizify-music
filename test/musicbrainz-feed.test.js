@@ -57,3 +57,12 @@ test("catalog outage short-circuits subsequent artists without losing failure co
  const r=await musicBrainzFeed(artists,{now,musicbrainzImpl:async()=>{calls++;throw Error("503")}});
  assert.equal(calls,1);assert.equal(r.failed,3);assert.equal(r.status,"unavailable");assert.equal(r.upstreamShortCircuited,true);
 });
+
+test("truncated date-filtered catalog never reports an exhaustive empty feed",async()=>{
+ const r=await musicBrainzFeed([artist],{now,musicbrainzImpl:async()=>({count:101,"release-groups":[]})});
+ assert.equal(r.truncated,1);
+ assert.equal(r.status,"partial");
+ assert.equal(r.partial,true);
+ assert.equal(r.succeeded,1);
+ assert.equal(r.releases.length,0);
+});
