@@ -29,11 +29,16 @@ export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImp
  for(const artist of list){
   if(shortCircuited){failed++;failures.catalog_unavailable=(failures.catalog_unavailable||0)+1;continue}
   try{
-   const path="release-group?artist="+encodeURIComponent(artist.mbid)+"&limit=100&fmt=json";
+   // Search is constrained by first-release date, avoiding the oldest-first
+   // 100-record browse page for prolific artists.
+   const start=new Date(now.getTime()-WINDOW_DAYS*86400000).toISOString().slice(0,10);
+   const end=now.toISOString().slice(0,10);
+   const query="arid:"+artist.mbid+" AND firstreleasedate:["+start+" TO "+end+"]";
+   const path="release-group?query="+encodeURIComponent(query)+"&limit=100&fmt=json";
    const data=await musicbrainzImpl(path,{env,cacheSeconds:3600});
    if(!Array.isArray(data?.["release-groups"]))throw Error("invalid_musicbrainz_payload");
    scanned+=data["release-groups"].length;
-   if(data["release-group-count"]>data["release-groups"].length)truncated++;
+   if((data.count??data["release-group-count"]??0)>data["release-groups"].length)truncated++;
    releases.push(...normalizeMusicBrainzGroups(data,artist,now));succeeded++;
   }catch(e){
    failed++;const kind=e?.message==="invalid_musicbrainz_payload"?"invalid_payload":"catalog_unavailable";
@@ -42,5 +47,5 @@ export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImp
   }
  }
  const status=!list.length?"no_artists":!succeeded?"unavailable":failed?"partial":releases.length?"results":"empty";
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,upstreamShortCircuited:shortCircuited===1&&failed>1,scanned,truncated,source:"MusicBrainz release groups (first 100 per artist; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,upstreamShortCircuited:shortCircuited===1&&failed>1,scanned,truncated,source:"MusicBrainz date-filtered release-group search (first 100 matches; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
 }
