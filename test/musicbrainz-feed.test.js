@@ -50,3 +50,10 @@ test("reject nonexistent calendar dates instead of rolling them into March",()=>
  const r=normalizeMusicBrainzGroups({"release-groups":[group({"first-release-date":"2026-02-30"})]},artist,new Date("2026-03-20T12:00:00Z"));
  assert.equal(r.length,0);
 });
+
+test("catalog outage short-circuits subsequent artists without losing failure counts",async()=>{
+ const artists=[artist,{mbid:"00000000-0000-4000-8000-000000000001",name:"Two"},{mbid:"00000000-0000-4000-8000-000000000002",name:"Three"}];
+ let calls=0;
+ const r=await musicBrainzFeed(artists,{now,musicbrainzImpl:async()=>{calls++;throw Error("503")}});
+ assert.equal(calls,1);assert.equal(r.failed,3);assert.equal(r.status,"unavailable");assert.equal(r.upstreamShortCircuited,true);
+});
