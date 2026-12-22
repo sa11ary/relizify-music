@@ -12,3 +12,8 @@ crons = ["* * * * *"]
 
 [vars]
 APP_NAME = "RELIZIFY MUSIC"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
