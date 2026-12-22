@@ -45,3 +45,14 @@ Photo notifications use Cover Art Archive when available, falling back to text. 
 ### Safety
 
 Keep bot token, webhook secret, and Cloudflare API token private. The Telegram webhook validates the `X-Telegram-Bot-Api-Secret-Token` header. Database writes happen server-side. Never store credentials in the public GitHub repository.
+
+## Telegram Mini App (new)
+
+The Worker now serves the Mini App at its root URL, e.g. `https://relizify-music.<your-subdomain>.workers.dev/`. Use the **actual** Worker URL from the Cloudflare dashboard. It includes a dark interface, artist search, follow/unfollow, and subscription list. The Mini App verifies Telegram `initData` with a server-side HMAC using `BOT_TOKEN`; opening the URL outside Telegram shows the UI but disables authenticated actions.
+
+1. Redeploy the latest GitHub commit in **Cloudflare Workers & Pages → relizify-music → Deployments** (or wait for Git integration to finish).
+2. Open the Worker root URL in a browser and confirm the interface loads. The webhook stays at `/telegram`.
+3. Open **@BotFather → /mybots → @RelizifyMusicBot → Bot Settings → Menu Button → Configure menu button** (labels may vary). Set the URL to the Worker root HTTPS URL and button title to **🎵 Музыка**. Alternatively use BotFather's Web App configuration. Do not paste your bot token into chat.
+4. Open the bot, tap **🎵 Музыка**, search for an artist and subscribe. `/list` in Telegram should show the same artists.
+
+**Current limitations:** No Spotify OAuth or playlist import yet, no recommendation engine yet, and the Spotify button in notifications currently goes to search rather than a specific track. This is a working *Mini App MVP* after successful deployment, not the complete planned product.
