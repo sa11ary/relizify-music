@@ -81,3 +81,14 @@ export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Da
  const status=!list.length?"no_artists":!success?"unavailable":failed?"partial":releases.length?"results":"empty";
  return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded:success,checked:list.length,failureTypes,lookupFailures,lookupUsed:settled.filter(r=>r.status==="fulfilled"&&r.value.lookupUsed).length,excludedUnverified:0+settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.excludedUnverified:0),0),source:"Apple iTunes Search API (US search, first 100 matches; not exhaustive)",windowDays:DAYS,generatedAt:now.toISOString()};
 }
+
+/** Representative album artwork, not an artist portrait. Never use unverified matches. */
+export async function artistArtwork(artist,{fetchImpl=fetch}={}){
+ const name=String(artist||"").trim().slice(0,100);
+ if(!name)return null;
+ const url="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"album",media:"music",limit:"100",country:"US"});
+ const data=await itunesJson(url,fetchImpl);
+ const candidates=data.results.filter(item=>item.wrapperType==="collection"&&item.collectionType==="Album"&&confirmedArtist(item,name)&&artwork(item.artworkUrl100));
+ candidates.sort((a,b)=>Date.parse(b.releaseDate||"")-Date.parse(a.releaseDate||""));
+ return candidates.length?artwork(candidates[0].artworkUrl100):null;
+}
