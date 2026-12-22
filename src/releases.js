@@ -15,9 +15,9 @@ export function confirmedArtist(item,artist){
  // Never infer identity by substring or split a display-name string.
  return false;
 }
-export function normalizeReleases(data,artist,now=new Date()){
+export function normalizeReleases(data,artist,now=new Date(),windowDays=DAYS){
  const items=Array.isArray(data?.results)?data.results:[];
- const cutoff=now.getTime()-DAYS*86400000,unique=new Map();
+ const cutoff=now.getTime()-windowDays*86400000,unique=new Map();
  for(const item of items){
   if(item.wrapperType!=="collection"||item.collectionType!=="Album"||!confirmedArtist(item,artist))continue;
   const date=Date.parse(item.releaseDate||"");
@@ -45,16 +45,16 @@ async function itunesJson(url,fetchImpl){
 }
 // Track search is a second discovery path. A recent track alone is not
 // evidence of a recent album: verify its collection release date by ID.
-async function discoverRecentCollections(name,fetchImpl,now){
+async function discoverRecentCollections(name,fetchImpl,now,windowDays=DAYS){
  const url="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"song",media:"music",limit:"200",country:"US"});
  const data=await itunesJson(url,fetchImpl);
- const cutoff=now.getTime()-DAYS*86400000;
+ const cutoff=now.getTime()-windowDays*86400000;
  const ids=[...new Set(data.results.filter(x=>x.kind==="song"&&confirmedArtist(x,name)&&Number.isSafeInteger(x.collectionId)&&x.collectionId>0&&Number.isFinite(Date.parse(x.releaseDate||""))&&Date.parse(x.releaseDate)>=cutoff&&Date.parse(x.releaseDate)<=now.getTime()).map(x=>x.collectionId))].slice(0,8);
  if(!ids.length)return [];
  const checked=await itunesJson("https://itunes.apple.com/lookup?"+new URLSearchParams({id:ids.join(","),entity:"album",country:"US"}),fetchImpl);
  return checked.results.filter(x=>x.wrapperType==="collection"&&x.collectionType==="Album"&&ids.includes(x.collectionId)&&confirmedArtist(x,name));
 }
-export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={}){
+export async function artistReleases(artist,{fetchImpl=fetch,now=new Date(),windowDays=DAYS}={}){
  const name=String(artist||"").trim().slice(0,100);
  if(!name)return {releases:[],resultCount:0,excludedUnverified:0};
  const searchUrl="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"album",media:"music",limit:"100",country:"US"});
@@ -76,18 +76,18 @@ export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={})
    lookupData={...lookupData,results:lookupData.results.filter(a=>a.wrapperType!=="collection"||(a.artistId===selected&&confirmedArtist(a,name)))};
   }
  }catch(e){lookupFailure=failure(e)}
- try{trackDiscovery=await discoverRecentCollections(name,fetchImpl,now)}catch(e){trackFailure=failure(e)}
+ try{trackDiscovery=await discoverRecentCollections(name,fetchImpl,now,windowDays)}catch(e){trackFailure=failure(e)}
  const results=[...data.results,...(lookupData?.results||[]),...trackDiscovery];
- const releases=normalizeReleases({results},name,now);
+ const releases=normalizeReleases({results},name,now,windowDays);
  return {releases,resultCount:data.resultCount,excludedUnverified:results.filter(item=>item.wrapperType==="collection"&&item.collectionType==="Album"&&!confirmedArtist(item,name)).length,lookupFailure,trackFailure,trackDiscoveryCount:trackDiscovery.length,lookupUsed:!!lookupData};
 }
-export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Date()}={}){
+export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Date(),windowDays=DAYS}={}){
  const list=[...new Set(names.filter(Boolean))].slice(0,maxArtists);
  // Limit parallel outbound calls to reduce Apple 429 responses. Each artist
  // may need search + artist search + lookup, so six-way fan-out is excessive.
  const settled=[];
  for(let i=0;i<list.length;i+=2){
-  const batch=await Promise.allSettled(list.slice(i,i+2).map(name=>artistReleases(name,{fetchImpl,now})));
+  const batch=await Promise.allSettled(list.slice(i,i+2).map(name=>artistReleases(name,{fetchImpl,now,windowDays})));
   settled.push(...batch);
  }
  const releases=settled.flatMap(r=>r.status==="fulfilled"?r.value.releases:[]);
@@ -99,7 +99,7 @@ export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Da
  const trackFailures={};
  for(const result of settled)if(result.status==="fulfilled"&&result.value.trackFailure){const kind=result.value.trackFailure;trackFailures[kind]=(trackFailures[kind]||0)+1}
  const status=!list.length?"no_artists":!success?"unavailable":failed?"partial":releases.length?"results":"empty";
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded:success,checked:list.length,failureTypes,lookupFailures,trackFailures,trackDiscoveryCount:settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.trackDiscoveryCount:0),0),lookupUsed:settled.filter(r=>r.status==="fulfilled"&&r.value.lookupUsed).length,excludedUnverified:0+settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.excludedUnverified:0),0),source:"Apple iTunes Search API (US search, first 100 matches; not exhaustive)",windowDays:DAYS,generatedAt:now.toISOString()};
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded:success,checked:list.length,failureTypes,lookupFailures,trackFailures,trackDiscoveryCount:settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.trackDiscoveryCount:0),0),lookupUsed:settled.filter(r=>r.status==="fulfilled"&&r.value.lookupUsed).length,excludedUnverified:0+settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.excludedUnverified:0),0),source:"Apple iTunes Search API (US search, first 100 matches; not exhaustive)",windowDays,generatedAt:now.toISOString()};
 }
 
 /** Representative album artwork, not an artist portrait. Never use unverified matches. */
