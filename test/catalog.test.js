@@ -7,7 +7,7 @@ const originalCaches=globalThis.caches;
 const idA="11111111-1111-4111-8111-111111111111";
 const idB="22222222-2222-4222-8222-222222222222";
 function db(artists=[]){
- return {DB:{prepare(sql){
+ return {MB_GATE:{idFromName:()=> "fixture-global",get:()=>({fetch:async()=>globalThis.fetch("https://musicbrainz.org/ws/2/artist?fixture")})},DB:{prepare(sql){
   assert.match(sql,/SELECT mbid AS id,name FROM artists/);
   return {bind(pattern,exact){return {async all(){
    const q=pattern.slice(1,-1);
