@@ -19,11 +19,16 @@ try{
  report.exactAlbumArtistIds=exactIds.length;
  report.candidateIdsWithExactAlbums=ids.filter(id=>exactIds.includes(id)).length;
  report.candidateExactAlbumCounts=ids.map(id=>exact.filter(x=>x.artistId===id).length);
- if(ids.length===1){
-  const lr=await fetch("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(ids[0]),entity:"album",limit:"200",country:"US"}),{signal:ctrl.signal});
+ const corroborated=ids.filter(id=>exact.some(x=>x.artistId===id));
+ report.corroboratedCandidateIds=corroborated.length;
+ const selected=ids.length===1?ids[0]:corroborated.length===1?corroborated[0]:null;
+ if(selected!==null){
+  const lr=await fetch("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(selected),entity:"album",limit:"200",country:"US"}),{signal:ctrl.signal});
   const ld=await lr.json();const albums=(ld.results||[]).filter(x=>x.wrapperType==="collection"&&x.collectionType==="Album");
   report.lookupHttp=lr.status;report.lookupAlbums=albums.length;
-  report.lookupRecentExact=albums.filter(x=>String(x.artistName||"").toLocaleLowerCase()==="the weeknd"&&Date.parse(x.releaseDate||"")>=Date.now()-45*86400000&&Date.parse(x.releaseDate||"")<=Date.now()).length;
+  report.lookupRecentExact=albums.filter(x=>x.artistId===selected&&String(x.artistName||"").toLocaleLowerCase()==="the weeknd"&&Date.parse(x.releaseDate||"")>=Date.now()-45*86400000&&Date.parse(x.releaseDate||"")<=Date.now()).length;
+  report.lookupExactAttributed=albums.filter(x=>x.artistId===selected&&String(x.artistName||"").toLocaleLowerCase()==="the weeknd").length;
+  report.lookupMismatched=albums.filter(x=>x.artistId!==selected).length;
  }
  console.log(JSON.stringify(report));
  if(!response.ok||!Array.isArray(data?.results))process.exitCode=1;
