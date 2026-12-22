@@ -1,3 +1,4 @@
+export {MusicBrainzGate} from "./musicbrainz-gate.js";
 import miniappHtml from "./miniapp.html";
 import {releaseFeed,CURATED_ARTISTS} from "./releases.js";
 import {musicbrainz,searchArtists,CatalogUnavailable} from "./catalog.js";
@@ -104,7 +105,7 @@ async function checkReleases(env) {
   // One artist per minute to respect MusicBrainz's ~1 request/sec policy.
   const artist = await env.DB.prepare("SELECT a.mbid, a.name FROM artists a WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.artist_mbid = a.mbid) ORDER BY COALESCE(a.last_checked, '1970-01-01') ASC LIMIT 1").first();
   if (!artist) return { checked: 0 };
-  const data = await musicbrainz(`release-group?artist=${encodeURIComponent(artist.mbid)}&type=album|single|ep&limit=100&fmt=json`,{cacheSeconds:120});
+  const data = await musicbrainz(`release-group?artist=${encodeURIComponent(artist.mbid)}&type=album|single|ep&limit=100&fmt=json`,{cacheSeconds:120,env});
   const releases = data["release-groups"] || [];
   const today = kyivDate();
   // Only releases dated today or tomorrow; never alert for an old catalog.
