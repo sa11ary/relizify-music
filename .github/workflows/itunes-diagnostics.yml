@@ -24,3 +24,14 @@ jobs:
         run: npm test
       - name: Isolated dry-run only (never deploy)
         run: npm run build:preview
+  live-itunes-probe:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Live iTunes API (read-only, no credentials)
+        run: node scripts/probe-itunes.mjs
