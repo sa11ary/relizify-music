@@ -1,7 +1,8 @@
 export {MusicBrainzGate} from "./musicbrainz-gate.js";
 import miniappHtml from "./miniapp.html";
-import {releaseFeed,CURATED_ARTISTS} from "./releases.js";
+import {releaseFeed,CURATED_ARTISTS,artistArtwork} from "./releases.js";
 import {musicbrainz,searchArtists,CatalogUnavailable} from "./catalog.js";
+import {musicBrainzFeed} from "./musicbrainz-feed.js";
 const authError=(message,status=401)=>json({error:message},status);
 async function telegramUser(request,env){
  const raw=request.headers.get("X-Telegram-Init-Data");
@@ -28,13 +29,31 @@ async function miniappApi(request,env,url){
  if(url.pathname==="/api/releases"&&request.method==="GET"){
   const mode=url.searchParams.get("mode");
   if(mode!=="following"&&mode!=="curated")return authError("Invalid feed mode",400);
-  let names;
+  let names,feed;
   if(mode==="following"){
-   const r=await env.DB.prepare("SELECT a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name LIMIT 6").bind(chatId).all();
-   names=(r.results||[]).map(a=>a.name);
-  }else names=CURATED_ARTISTS;
-  const feed=await releaseFeed(names);
+   const r=await env.DB.prepare("SELECT a.mbid,a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name LIMIT 6").bind(chatId).all();
+   const artists=r.results||[];
+   names=artists.map(a=>a.name);
+   // Use the user's verified MusicBrainz artist IDs instead of ambiguous
+   // string matching. Keep iTunes as a fallback if the catalog is unavailable.
+   const mb=await musicBrainzFeed(artists,{env});
+   if(artists.length&&["unavailable","partial","empty"].includes(mb.status)){
+    const apple=await releaseFeed(names);
+    const combined=[...mb.releases,...apple.releases].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36);
+    const bothUnavailable=mb.status==="unavailable"&&apple.status==="unavailable";
+    feed={...mb,releases:combined,status:bothUnavailable?"unavailable":mb.failed||apple.failed?"partial":combined.length?"results":"empty",partial:mb.failed>0||apple.failed>0,source:"MusicBrainz + Apple iTunes (independent catalogs; not exhaustive)",appleStatus:apple.status,appleFailureTypes:apple.failureTypes,musicbrainzFailureTypes:mb.failureTypes};
+   }else feed=mb;
+  }else{
+   names=CURATED_ARTISTS;
+   feed=await releaseFeed(names);
+  }
   return new Response(JSON.stringify({...feed,mode,limited:names.length===6}),{headers:{"content-type":"application/json","cache-control":"private, max-age=300"}});
+ }
+ if(url.pathname==="/api/artist-artwork"&&request.method==="GET"){
+  const name=(url.searchParams.get("name")||"").trim().slice(0,100);
+  if(name.length<2)return authError("Artist name required",400);
+  try{return new Response(JSON.stringify({artwork:await artistArtwork(name)}),{headers:{"content-type":"application/json","cache-control":"private, max-age=3600"}})}
+  catch(_){return json({artwork:null})}
  }
  if(url.pathname==="/api/search"&&request.method==="GET"){
   const q=(url.searchParams.get("q")||"").trim();
