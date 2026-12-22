@@ -82,12 +82,23 @@ test("Wikidata fallback discovers previously unseen artist with real P434 MBID",
  globalThis.fetch=async url=>{
   const u=String(url);
   if(u.includes("musicbrainz.org"))return new Response("busy",{status:503});
-  if(u.includes("wbsearchentities"))return Response.json({search:[{id:"Q100",label:"The Weeknd",description:"Canadian singer"}]});
-  if(u.includes("wbgetentities"))return Response.json({entities:{Q100:{claims:{P434:[{mainsnak:{snaktype:"value",datavalue:{value:idB}}}]},descriptions:{en:{value:"Canadian singer"}}}}}});
+  if(u.includes("wbsearchentities")){
+   return Response.json({search:[{id:"Q100",label:"The Weeknd",description:"Canadian singer"}]});
+  }
+  if(u.includes("wbgetentities")){
+   const entities={
+    Q100:{
+     claims:{P434:[{mainsnak:{snaktype:"value",datavalue:{value:idB}}}]},
+     descriptions:{en:{value:"Canadian singer"}}
+    }
+   };
+   return Response.json({entities});
+  }
   throw Error("Unexpected "+u);
  };
  const results=await searchArtists(db(),"The Weeknd");
- assert.deepEqual(results.map(x=>x.id),[idB]);assert.equal(results[0].source,"Wikidata (P434)");
+ assert.deepEqual(results.map(x=>x.id),[idB]);
+ assert.equal(results[0].source,"Wikidata (P434)");
 });
 test("Wikidata fallback rejects fuzzy labels, absent and ambiguous MBIDs",async()=>{
  globalThis.caches=undefined;
