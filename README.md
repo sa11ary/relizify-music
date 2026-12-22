@@ -1,3 +1,5 @@
+Cloudflare production builds currently track `miniapp-releases-ui`; pushes to this branch can deploy to the existing Worker. Verify the commit and bindings before pushing.
+
 ## New artist search fallback during MusicBrainz 503
 
 When MusicBrainz returns 503, the Mini App now tries (1) the existing D1 artist catalog and (2) **Wikidata API** `wbsearchentities` + `wbgetentities`. It accepts only an **exact normalized artist label** and a Wikidata **P434 MusicBrainz artist ID** with valid UUID syntax. Entities with zero or multiple P434 values are rejected; IDs are never generated from iTunes or Spotify identifiers. The user must choose among disambiguated search results. Telegram `/follow` refuses fuzzy matches or multiple exact matches. Existing D1 subscriptions are untouched.
