@@ -19,10 +19,6 @@ const resilient=async path=>{
 const r=await musicBrainzFeed([artist],{musicbrainzImpl:resilient});
 console.log(JSON.stringify({source:"MusicBrainz",status:r.status,checked:r.checked,succeeded:r.succeeded,failed:r.failed,releaseCount:r.releases.length,failureTypes:r.failureTypes,scanned:r.scanned,truncated:r.truncated,upstreamStatus}));
 if(r.succeeded!==1){
- if(/^MusicBrainz HTTP (429|5\d\d)$/.test(upstreamStatus||"")){
-  console.warn("::warning::MusicBrainz upstream temporarily unavailable; integration remains unverified. This is not a successful live-catalog check.");
- }else{
-  console.error("::error::MusicBrainz probe failed for a non-transient reason");
-  process.exitCode=1;
- }
+ console.error("::error::MusicBrainz live verification failed; do not consider this source production-ready.");
+ process.exitCode=1;
 }
