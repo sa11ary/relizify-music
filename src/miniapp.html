@@ -9,7 +9,7 @@
 <div id="authNote" class="notice"></div>
 <section class="section" id="discover"><div class="heading"><h2>Найти исполнителя</h2><span class="muted">MusicBrainz</span></div><form id="searchForm" class="search"><input id="query" placeholder="Например, The Weeknd" autocomplete="off" maxlength="100"><button class="primary" id="searchBtn">Найти</button></form><div class="notice" id="searchNote"></div><div id="results"></div></section>
 <section class="section" id="following" hidden><div class="heading"><h2>Мои подписки</h2><span class="muted" id="count">0 артистов</span></div><div id="subs" class="empty">Пока никого нет. Найди любимого артиста выше и нажми «Подписаться».</div><div class="section"><div class="heading"><h2>Релизы моих артистов</h2><span class="muted">Последние 45 дней</span></div><p class="source-note">Реальные записи из Apple iTunes Search API (каталог США), не уведомления Spotify. Показываем до 6 подписок; возможны задержки и пропуски.</p><div id="followingReleases" class="release-list"></div><div id="followingFeedState" class="feed-state"></div></div></section>
-<section class="section" id="newReleases" hidden><div class="heading"><h2>Новые релизы</h2><span class="muted">Подборка</span></div><p class="source-note">Подборка известных исполнителей, а не официальный рейтинг популярности. Только найденные релизы за 45 дней из Apple iTunes Search API (США). Если ничего нет — показываем пустой список, не выдуманные релизы.</p><div id="curatedReleases" class="release-list"></div><div id="curatedFeedState" class="feed-state"></div></section>
+<section class="section" id="newReleases" hidden><div class="heading"><h2>Новые релизы</h2><span class="muted">Подборка</span></div><p class="source-note">Подборка известных исполнителей, а не официальный рейтинг популярности. Только найденные релизы за 45 дней из Apple iTunes Search API (США). Кнопка Spotify открывает поиск, а не подтверждённую страницу трека. Если ничего нет — показываем пустой список, не выдуманные релизы.</p><div id="curatedReleases" class="release-list"></div><div id="curatedFeedState" class="feed-state"></div></section>
 <div class="foot">RELIZIFY MUSIC · Сделано для тех, кто ждёт пятницу.<br>Информация о релизах может появляться с задержкой.</div></main>
 <nav class="bottom"><button class="tab selected" id="discoverTab"><i>⌕</i>Поиск</button><button class="tab" id="followingTab"><i>♡</i>Подписки</button><button class="tab" id="releasesTab"><i>◉</i>Новые релизы</button></nav>
 <script>
@@ -36,7 +36,7 @@ function renderReleases(target,releases){
   const meta=document.createElement('div');meta.className='release-meta';
   const title=document.createElement('strong');title.textContent=r.title;meta.appendChild(title);
   const desc=document.createElement('small');desc.textContent=r.artist+' · '+r.date+' · '+r.type;meta.appendChild(desc);
-  if(r.url){const link=document.createElement('a');link.className='release-link';link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Смотреть в Apple Music ↗';meta.appendChild(link)}
+  {const link=document.createElement('a');link.className='release-link';link.href='https://open.spotify.com/search/'+encodeURIComponent(r.artist+' '+r.title);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Найти в Spotify ↗';meta.appendChild(link)}
   card.appendChild(meta);list.appendChild(card);
  }
 }
