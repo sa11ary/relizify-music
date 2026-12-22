@@ -26,27 +26,27 @@ async function miniappApi(request,env,url){
   let chatId;
   try{chatId=await verifyTelegramInitData(request,env)}catch(err){return authError(String(err.message||err))}
   if(url.pathname==="/api/subscriptions" && request.method==="GET"){
-    const data=await env.DB.prepare("SELECT a.mbid,a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name").bind(chatId).all();
+    const data=await env.DB.prepare("SELECT a.spotify_id AS mbid,a.name FROM spotify_subscriptions s JOIN spotify_artists a ON a.spotify_id=s.spotify_id WHERE s.chat_id=? ORDER BY a.name").bind(chatId).all();
     return json({artists:data.results||[]});
   }
   if(url.pathname==="/api/search" && request.method==="GET"){
     const q=(url.searchParams.get("q")||"").trim().slice(0,100);
     if(q.length<2)return authError("Enter at least 2 characters",400);
-    const data=await musicbrainz("artist?query="+encodeURIComponent('artist:"'+q.replaceAll('"','')+'"')+"&limit=8&fmt=json");
-    return json({artists:(data.artists||[]).map(a=>({id:a.id,name:a.name,disambiguation:a.disambiguation||""}))});
+    const data=await spotify(env,"search?type=artist&limit=8&q="+encodeURIComponent(q));
+    return json({artists:(data.artists?.items||[]).map(a=>({id:a.id,name:a.name,image_url:a.images?.[0]?.url||null}))});
   }
   if(url.pathname==="/api/subscriptions" && ["POST","DELETE"].includes(request.method)){
     const body=await request.json();
     const mbid=String(body.mbid||"");
-    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid))return authError("Invalid artist ID",400);
+    if(!/^[A-Za-z0-9]{22}$/.test(mbid))return authError("Invalid artist ID",400);
     if(request.method==="DELETE"){
-      await env.DB.prepare("DELETE FROM subscriptions WHERE chat_id=? AND artist_mbid=?").bind(chatId,mbid).run();
+      await env.DB.prepare("DELETE FROM spotify_subscriptions WHERE chat_id=? AND spotify_id=?").bind(chatId,mbid).run();
     }else{
       const name=String(body.name||"").trim().slice(0,200);
       if(!name)return authError("Artist name required",400);
       await env.DB.prepare("INSERT OR IGNORE INTO users(chat_id) VALUES (?)").bind(chatId).run();
-      await env.DB.prepare("INSERT OR IGNORE INTO artists(mbid,name) VALUES (?,?)").bind(mbid,name).run();
-      await env.DB.prepare("INSERT OR IGNORE INTO subscriptions(chat_id,artist_mbid) VALUES (?,?)").bind(chatId,mbid).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO spotify_artists(spotify_id,name) VALUES (?,?)").bind(mbid,name).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO spotify_subscriptions(chat_id,spotify_id) VALUES (?,?)").bind(chatId,mbid).run();
     }
     return json({ok:true});
   }
@@ -76,56 +76,45 @@ function kyivDate(d = new Date()) {
   const p = localParts(d);
   return `${p.year}-${p.month}-${p.day}`;
 }
-async function musicbrainz(path) {
-  const response = await fetch(`https://musicbrainz.org/ws/2/${path}`, { headers: { "User-Agent": "RelizifyMusic/1.0 (https://github.com/sa11ary/relizify-music)", "Accept": "application/json" } });
-  if (!response.ok) throw new Error(`MusicBrainz HTTP ${response.status}`);
-  return response.json();
-}
-function spotifySearch(artist, release) {
-  return `https://open.spotify.com/search/${encodeURIComponent(artist + " " + release)}`;
+let spotifyCache;
+async function spotify(env,path){
+ if(!env.SPOTIFY_CLIENT_ID||!env.SPOTIFY_CLIENT_SECRET)throw Error("Spotify credentials not configured");
+ if(!spotifyCache||spotifyCache.exp<Date.now()){
+  const res=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Authorization":"Basic "+btoa(env.SPOTIFY_CLIENT_ID+":"+env.SPOTIFY_CLIENT_SECRET),"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=client_credentials"});
+  if(!res.ok)throw Error("Spotify token HTTP "+res.status);
+  const d=await res.json();spotifyCache={token:d.access_token,exp:Date.now()+(d.expires_in-60)*1000};
+ }
+ const res=await fetch("https://api.spotify.com/v1/"+path,{headers:{Authorization:"Bearer "+spotifyCache.token}});
+ if(!res.ok)throw Error("Spotify API HTTP "+res.status);
+ return res.json();
 }
 function safeText(value) {
   return String(value || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
-async function sendRelease(env, chatId, artist, release) {
-  const title = release.title || "Новый релиз";
-  const type = release["primary-type"] || "Релиз";
-  const caption = `🎵 <b>Новый релиз!</b>\n\n<b>${safeText(artist.name)}</b> — ${safeText(title)}\n💿 ${safeText(type)}`;
-  const keyboard = { inline_keyboard: [[{ text: "▶ Слушать в Spotify", url: spotifySearch(artist.name, title) }]] };
-  // Cover Art Archive artwork is optional; a missing image must never block notification.
-  const cover = `https://coverartarchive.org/release-group/${encodeURIComponent(release.id)}/front-500`;
-  try {
-    await telegram(env, "sendPhoto", { chat_id: chatId, photo: cover, caption, parse_mode: "HTML", reply_markup: keyboard });
-  } catch (_) {
-    await telegram(env, "sendMessage", { chat_id: chatId, text: caption, parse_mode: "HTML", reply_markup: keyboard });
-  }
+async function sendRelease(env,chatId,artist,album){
+ const caption="🎵 <b>Новый релиз!</b>\n\n<b>"+safeText(artist.name)+"</b> — "+safeText(album.name)+"\n💿 "+safeText(album.album_type);
+ const keyboard={inline_keyboard:[[{text:"▶ Слушать в Spotify",url:album.external_urls?.spotify||"https://open.spotify.com/album/"+album.id}]]};
+ const photo=album.images?.[0]?.url;
+ if(photo){try{await telegram(env,"sendPhoto",{chat_id:chatId,photo,caption,parse_mode:"HTML",reply_markup:keyboard});return}catch(e){console.warn("Photo failed",String(e))}}
+ await telegram(env,"sendMessage",{chat_id:chatId,text:caption,parse_mode:"HTML",reply_markup:keyboard});
 }
-async function checkReleases(env) {
-  if (!isReleaseWindow()) return { skipped: "outside release window" };
-  // One artist per minute to respect MusicBrainz's ~1 request/sec policy.
-  const artist = await env.DB.prepare("SELECT a.mbid, a.name FROM artists a WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.artist_mbid = a.mbid) ORDER BY COALESCE(a.last_checked, '1970-01-01') ASC LIMIT 1").first();
-  if (!artist) return { checked: 0 };
-  const data = await musicbrainz(`release-group?artist=${encodeURIComponent(artist.mbid)}&type=album|single|ep&limit=100&fmt=json`);
-  const releases = data["release-groups"] || [];
-  const today = kyivDate();
-  // Only releases dated today or tomorrow; never alert for an old catalog.
-  const tomorrow = kyivDate(new Date(Date.now() + 86400000));
-  const eligible = releases.filter(r => r.id && r["first-release-date"] && r["first-release-date"] >= today && r["first-release-date"] <= tomorrow);
-  const subs = await env.DB.prepare("SELECT chat_id, created_at FROM subscriptions WHERE artist_mbid = ?").bind(artist.mbid).all();
-  let sent = 0;
-  for (const release of eligible) {
-    for (const sub of subs.results || []) {
-      const already = await env.DB.prepare("SELECT 1 FROM notifications WHERE chat_id = ? AND release_mbid = ?").bind(sub.chat_id, release.id).first();
-      if (already) continue;
-      try {
-        await sendRelease(env, sub.chat_id, artist, release);
-        await env.DB.prepare("INSERT OR IGNORE INTO notifications(chat_id, release_mbid) VALUES (?, ?)").bind(sub.chat_id, release.id).run();
-        sent++;
-      } catch (err) { console.error("Notify failed", sub.chat_id, String(err)); }
-    }
-  }
-  await env.DB.prepare("UPDATE artists SET last_checked = CURRENT_TIMESTAMP WHERE mbid = ?").bind(artist.mbid).run();
-  return { checked: 1, releases: eligible.length, sent };
+async function checkReleases(env){
+ if(!isReleaseWindow())return {skipped:"outside release window"};
+ const artist=await env.DB.prepare("SELECT a.spotify_id,a.name FROM spotify_artists a WHERE EXISTS(SELECT 1 FROM spotify_subscriptions s WHERE s.spotify_id=a.spotify_id) ORDER BY COALESCE(a.last_checked,'1970-01-01') LIMIT 1").first();
+ if(!artist)return {checked:0};
+ const data=await spotify(env,"artists/"+artist.spotify_id+"/albums?include_groups=album,single&limit=50");
+ const today=kyivDate(),tomorrow=kyivDate(new Date(Date.now()+86400000));
+ const releases=(data.items||[]).filter(a=>a.id&&a.release_date_precision==="day"&&a.release_date>=today&&a.release_date<=tomorrow);
+ const subs=await env.DB.prepare("SELECT chat_id FROM spotify_subscriptions WHERE spotify_id=?").bind(artist.spotify_id).all();
+ let sent=0;
+ for(const album of releases)for(const sub of subs.results||[]){
+  const old=await env.DB.prepare("SELECT 1 FROM spotify_notifications WHERE chat_id=? AND album_id=?").bind(sub.chat_id,album.id).first();
+  if(old)continue;
+  try{await sendRelease(env,sub.chat_id,artist,album);await env.DB.prepare("INSERT OR IGNORE INTO spotify_notifications(chat_id,album_id) VALUES(?,?)").bind(sub.chat_id,album.id).run();sent++}
+  catch(e){console.error("Notification failed",String(e))}
+ }
+ await env.DB.prepare("UPDATE spotify_artists SET last_checked=CURRENT_TIMESTAMP WHERE spotify_id=?").bind(artist.spotify_id).run();
+ return {checked:1,sent};
 }
 async function reply(env, chatId, text) {
   return telegram(env, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
@@ -142,7 +131,7 @@ async function handleUpdate(env, update) {
     return;
   }
   if (command === "/list") {
-    const rows = await env.DB.prepare("SELECT a.name FROM subscriptions s JOIN artists a ON a.mbid = s.artist_mbid WHERE s.chat_id = ? ORDER BY a.name").bind(chatId).all();
+    const rows = await env.DB.prepare("SELECT a.name FROM spotify_subscriptions s JOIN spotify_artists a ON a.spotify_id = s.spotify_id WHERE s.chat_id = ? ORDER BY a.name").bind(chatId).all();
     await reply(env, chatId, rows.results?.length ? "🎵 Подписки:\n" + rows.results.map(r => "• " + r.name).join("\n") : "Пока нет подписок. Напиши /follow Имя артиста");
     return;
   }
@@ -150,17 +139,17 @@ async function handleUpdate(env, update) {
     const name = input.slice(input.indexOf(" ") + 1).trim();
     if (!input.includes(" ") || !name) { await reply(env, chatId, `Используй: ${command} Имя артиста`); return; }
     if (command === "/unfollow") {
-      const row = await env.DB.prepare("SELECT a.mbid, a.name FROM artists a JOIN subscriptions s ON s.artist_mbid = a.mbid WHERE s.chat_id = ? AND lower(a.name) = lower(?) LIMIT 1").bind(chatId, name).first();
+      const row = await env.DB.prepare("SELECT a.spotify_id, a.name FROM spotify_artists a JOIN spotify_subscriptions s ON s.spotify_id = a.spotify_id WHERE s.chat_id = ? AND lower(a.name) = lower(?) LIMIT 1").bind(chatId, name).first();
       if (!row) { await reply(env, chatId, "Не нашёл такую подписку. Проверь /list"); return; }
-      await env.DB.prepare("DELETE FROM subscriptions WHERE chat_id = ? AND artist_mbid = ?").bind(chatId, row.mbid).run();
+      await env.DB.prepare("DELETE FROM spotify_subscriptions WHERE chat_id = ? AND spotify_id = ?").bind(chatId, row.spotify_id).run();
       await reply(env, chatId, `Отписался от ${row.name}`); return;
     }
-    const data = await musicbrainz(`artist?query=${encodeURIComponent('artist:"' + name.replaceAll('"', '') + '"')}&limit=5&fmt=json`);
-    const match = data.artists?.[0];
-    if (!match) { await reply(env, chatId, "Артист не найден в MusicBrainz. Попробуй другое написание."); return; }
+    const data = await spotify(env,"search?type=artist&limit=5&q="+encodeURIComponent(name));
+    const match = data.artists?.items?.[0];
+    if (!match) { await reply(env, chatId, "Артист не найден в Spotify. Попробуй другое написание."); return; }
     await env.DB.prepare("INSERT OR IGNORE INTO users(chat_id, first_name) VALUES (?, ?)").bind(chatId, msg.from?.first_name || "").run();
-    await env.DB.prepare("INSERT OR IGNORE INTO artists(mbid, name) VALUES (?, ?)").bind(match.id, match.name).run();
-    await env.DB.prepare("INSERT OR IGNORE INTO subscriptions(chat_id, artist_mbid) VALUES (?, ?)").bind(chatId, match.id).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO spotify_artists(spotify_id, name) VALUES (?, ?)").bind(match.id, match.name).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO spotify_subscriptions(chat_id, spotify_id) VALUES (?, ?)").bind(chatId, match.id).run();
     await reply(env, chatId, `✅ Подписка оформлена: ${match.name}\nНовые релизы буду присылать в этот чат. Если нашёл не того артиста, используй /unfollow ${match.name}`);
     return;
   }
