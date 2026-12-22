@@ -36,15 +36,33 @@ function failure(error){
  if(error?.message==="invalid_itunes_payload")return "invalid_payload";
  return "network_or_unknown";
 }
-export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={}){
- const name=String(artist||"").trim().slice(0,100);
- if(!name)return {releases:[],resultCount:0,excludedUnverified:0};
- const url="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"album",media:"music",limit:"100",country:"US"});
+async function itunesJson(url,fetchImpl){
  const res=await fetchImpl(url,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(6000)});
  if(!res.ok)throw Error("iTunes HTTP "+res.status);
  const data=await res.json();
  if(!data||!Array.isArray(data.results)||!Number.isInteger(data.resultCount))throw Error("invalid_itunes_payload");
- return {releases:normalizeReleases(data,name,now),resultCount:data.resultCount,excludedUnverified:data.results.filter(item=>item.wrapperType==="collection"&&item.collectionType==="Album"&&!confirmedArtist(item,name)).length};
+ return data;
+}
+export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={}){
+ const name=String(artist||"").trim().slice(0,100);
+ if(!name)return {releases:[],resultCount:0,excludedUnverified:0};
+ const searchUrl="https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"album",media:"music",limit:"100",country:"US"});
+ const data=await itunesJson(searchUrl,fetchImpl);
+ // Artist lookup supplements the limited relevance-ranked search results.
+ // Require exactly one matching artist identity, never infer a collaboration
+ // from a substring of a collection's display name.
+ let lookupData=null,lookupFailure=null;
+ try{
+  const artists=await itunesJson("https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"musicArtist",media:"music",limit:"25",country:"US"}),fetchImpl);
+  const matches=artists.results.filter(a=>a.wrapperType==="artist"&&normalized(a.artistName)===normalized(name)&&Number.isSafeInteger(a.artistId)&&a.artistId>0);
+  const ids=[...new Set(matches.map(a=>a.artistId))];
+  if(ids.length===1){
+   lookupData=await itunesJson("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(ids[0]),entity:"album",limit:"200",country:"US"}),fetchImpl);
+  }
+ }catch(e){lookupFailure=failure(e)}
+ const results=[...data.results,...(lookupData?.results||[])];
+ const releases=normalizeReleases({results},name,now);
+ return {releases,resultCount:data.resultCount,excludedUnverified:results.filter(item=>item.wrapperType==="collection"&&item.collectionType==="Album"&&!confirmedArtist(item,name)).length,lookupFailure,lookupUsed:!!lookupData};
 }
 export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Date()}={}){
  const list=[...new Set(names.filter(Boolean))].slice(0,maxArtists);
@@ -53,6 +71,8 @@ export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Da
  const failed=settled.filter(r=>r.status==="rejected").length,success=settled.length-failed;
  const failureTypes={};
  for(const result of settled)if(result.status==="rejected"){const kind=failure(result.reason);failureTypes[kind]=(failureTypes[kind]||0)+1}
+ const lookupFailures={};
+ for(const result of settled)if(result.status==="fulfilled"&&result.value.lookupFailure){const kind=result.value.lookupFailure;lookupFailures[kind]=(lookupFailures[kind]||0)+1}
  const status=!list.length?"no_artists":!success?"unavailable":failed?"partial":releases.length?"results":"empty";
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded:success,checked:list.length,failureTypes,excludedUnverified:0+settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.excludedUnverified:0),0),source:"Apple iTunes Search API (US search, first 100 matches; not exhaustive)",windowDays:DAYS,generatedAt:now.toISOString()};
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded:success,checked:list.length,failureTypes,lookupFailures,lookupUsed:settled.filter(r=>r.status==="fulfilled"&&r.value.lookupUsed).length,excludedUnverified:0+settled.reduce((n,r)=>n+(r.status==="fulfilled"?r.value.excludedUnverified:0),0),source:"Apple iTunes Search API (US search, first 100 matches; not exhaustive)",windowDays:DAYS,generatedAt:now.toISOString()};
 }
