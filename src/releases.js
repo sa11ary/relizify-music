@@ -71,7 +71,13 @@ export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={})
 }
 export async function releaseFeed(names,{maxArtists=6,fetchImpl=fetch,now=new Date()}={}){
  const list=[...new Set(names.filter(Boolean))].slice(0,maxArtists);
- const settled=await Promise.allSettled(list.map(name=>artistReleases(name,{fetchImpl,now})));
+ // Limit parallel outbound calls to reduce Apple 429 responses. Each artist
+ // may need search + artist search + lookup, so six-way fan-out is excessive.
+ const settled=[];
+ for(let i=0;i<list.length;i+=2){
+  const batch=await Promise.allSettled(list.slice(i,i+2).map(name=>artistReleases(name,{fetchImpl,now})));
+  settled.push(...batch);
+ }
  const releases=settled.flatMap(r=>r.status==="fulfilled"?r.value.releases:[]);
  const failed=settled.filter(r=>r.status==="rejected").length,success=settled.length-failed;
  const failureTypes={};
