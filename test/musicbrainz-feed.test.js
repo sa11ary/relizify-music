@@ -36,3 +36,12 @@ test("partial results preserve valid releases",async()=>{
  }});
  assert.equal(r.status,"partial");assert.equal(r.releases.length,1);
 });
+
+test("incomplete first MusicBrainz page is reported, not treated as exhaustive",async()=>{
+ const r=await musicBrainzFeed([artist],{now,musicbrainzImpl:async()=>({"release-group-count":350,"release-groups":[group()]})});
+ assert.equal(r.scanned,1);assert.equal(r.truncated,1);
+});
+test("malformed catalog response is diagnosed without invented releases",async()=>{
+ const r=await musicBrainzFeed([artist],{now,musicbrainzImpl:async()=>({unexpected:true})});
+ assert.equal(r.status,"unavailable");assert.equal(r.failureTypes.invalid_payload,1);
+});
