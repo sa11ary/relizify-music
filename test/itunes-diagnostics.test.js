@@ -42,7 +42,7 @@ test("exact artist ID lookup recovers recent albums outside first search page",a
  const fetchImpl=async url=>{
   calls.push(String(url));
   const u=new URL(url);
-  if(u.pathname==="/lookup")return response([record()]);
+  if(u.pathname==="/lookup")return response([{...record(),artistId:12345}]);
   if(u.searchParams.get("entity")==="musicArtist")return response([{wrapperType:"artist",artistName:"The Weeknd",artistId:12345}]);
   return response([]);
  };
@@ -71,4 +71,28 @@ test("lookup failure does not discard successful initial search",async()=>{
  const r=await releaseFeed(["The Weeknd"],{now,fetchImpl});
  assert.equal(r.status,"results");assert.equal(r.releases.length,1);
  assert.equal(r.lookupFailures.upstream_5xx,1);
+});
+
+test("two same-name artist IDs: only unique corroborated album artistId allows lookup",async()=>{
+ let lookedUp=0;
+ const fetchImpl=async url=>{
+  const u=new URL(url);
+  if(u.pathname==="/lookup"){lookedUp++;return response([{...record(),collectionId:888,artistId:111},{...record(),collectionId:889,artistId:222}])}
+  if(u.searchParams.get("entity")==="musicArtist")return response([{wrapperType:"artist",artistName:"The Weeknd",artistId:111},{wrapperType:"artist",artistName:"The Weeknd",artistId:222}]);
+  return response([{...record(),artistId:111,releaseDate:"2020-01-01"}]);
+ };
+ const r=await artistReleases("The Weeknd",{now,fetchImpl});
+ assert.equal(lookedUp,1);assert.equal(r.lookupUsed,true);
+ assert.deepEqual(r.releases.map(x=>x.id),["888"]);
+});
+test("duplicate candidate IDs with no corroboration never lookup",async()=>{
+ let lookedUp=0;
+ const fetchImpl=async url=>{
+  const u=new URL(url);
+  if(u.pathname==="/lookup"){lookedUp++;return response([record()])}
+  if(u.searchParams.get("entity")==="musicArtist")return response([{wrapperType:"artist",artistName:"The Weeknd",artistId:111},{wrapperType:"artist",artistName:"The Weeknd",artistId:222}]);
+  return response([]);
+ };
+ const r=await artistReleases("The Weeknd",{now,fetchImpl});
+ assert.equal(lookedUp,0);assert.equal(r.lookupUsed,false);
 });
