@@ -31,3 +31,28 @@ TEST_MODE = "true"
 binding = "DB"
 database_name = "relizify-preview-fixture"
 database_id = "00000000-0000-0000-0000-000000000000"
+
+# Global coordinator: single Durable Object ID serializes all MusicBrainz traffic.
+[[durable_objects.bindings]]
+name = "MB_GATE"
+class_name = "MusicBrainzGate"
+
+[[migrations]]
+tag = "v1-musicbrainz-gate"
+new_sqlite_classes = ["MusicBrainzGate"]
+
+# Cloudflare Workers Builds Previews (distinct from Wrangler [env.preview]).
+# The placeholder D1 ID must be replaced by an actual TEST D1 ID before
+# publishing any Preview; never use the production database ID here.
+[previews.vars]
+APP_NAME = "RELIZIFY MUSIC (PREVIEW)"
+TEST_MODE = "true"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "relizify-preview-fixture"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[previews.durable_objects.bindings]]
+name = "MB_GATE"
+class_name = "MusicBrainzGate"
