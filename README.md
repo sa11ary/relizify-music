@@ -1,3 +1,17 @@
+## Mini App release UI experiment (not deployed)
+
+- **Following** shows the existing D1 subscriptions and up to six artists' recent releases; **New releases** is a **fixed editorial list of six well-known artists**, not a measured popularity ranking.
+- Release cards are populated only by successful **Apple iTunes Search API** album metadata responses (US storefront). The 45-day filter uses published release dates; future and older records are discarded. This is neither a comprehensive catalog nor a real-time Spotify release feed. Availability and dates may differ by country, release type, and ingestion delay. Some artists/releases will be missing. No Spotify Premium, Spotify API key, or user Spotify login required.
+- Artwork uses the iTunes artwork URL when supplied; a visible music-note tile is **only an image placeholder**, never a fabricated release. Missing or failing artwork never creates a release.
+- API failures are surfaced as partial results (or an empty feed with an explicit partial warning); the UI does not invent release records. This release feed does **not** call MusicBrainz.
+- MusicBrainz remains used for artist search and scheduled Telegram alerts. The per-isolate 1100ms gate is **not a global rate limiter** across Cloudflare isolates; do **not** treat it as production-safe compliance. Before shipping MusicBrainz traffic at scale, add a shared coordinator or move all MusicBrainz calls behind a single queue. MusicBrainz 503 returns local D1 search results when possible.
+- No schema changes or deletes. Existing `subscriptions` and `artists` tables remain in use.
+- The Cloudflare Workers Builds **top-level previews configuration is still unresolved**. `[env.preview]` is for Wrangler's named environment, not proof that Cloudflare Builds' separate preview feature is configured. The test workflow only runs `wrangler deploy --env preview --dry-run`, never deploys.
+- Playlist import and Spotify sign-in are out of scope.
+- Offline tests: `npm test`, syntax `npm run check:syntax`, bundle `npm run build:preview`. Tests use fake fixtures and mock network calls; they do not validate the live Apple or MusicBrainz services or actual Telegram Mini App rendering.
+
+---
+
 # Experimental hybrid Mini App branch
 
 **Branch: `miniapp-releases-ui` — DO NOT deploy to production yet.** Production is intentionally left on its manually selected rollback; `main` has not been modified by this work.
