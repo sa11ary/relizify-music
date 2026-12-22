@@ -30,7 +30,7 @@ function coverNode(url){
 }
 function renderReleases(target,releases){
  const list=$(target);list.replaceChildren();
- if(!releases.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='За последние 45 дней подтверждённых релизов не найдено.';list.appendChild(empty);return}
+ if(!releases.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Релизы не отображаются. Статус источника указан ниже.';list.appendChild(empty);return}
  for(const r of releases){
   const card=document.createElement('article');card.className='release';card.appendChild(coverNode(r.artwork));
   const meta=document.createElement('div');meta.className='release-meta';
@@ -49,8 +49,9 @@ async function loadFeed(mode,force=false){
  try{
   const data=await api('/api/releases?mode='+mode);
   renderReleases(target,data.releases||[]);
-  $(state).textContent='Источник: '+data.source+' · Проверено артистов: '+data.checked+(data.partial?' · Часть источников недоступна':'')+(data.limited?' · Показаны первые 6':'')+' · Не является live-лентой.';
-  feedLoaded[mode]=true;
+  const message=data.status==='unavailable'?'Источник недоступен: все запросы завершились ошибкой.':data.status==='partial'?'Часть запросов не удалась: пустая лента не означает отсутствие релизов.':data.status==='empty'?'В полученных результатах за 45 дней подтверждённых релизов нет.':data.status==='no_artists'?'Нет артистов для проверки.':'Релизы найдены.';
+  $(state).textContent=message+' Источник: '+data.source+' · Успешно: '+(data.succeeded??'?')+'/'+data.checked+' · Ошибки: '+JSON.stringify(data.failureTypes||{})+(data.excludedUnverified?' · Неподтверждённых совпадений исключено: '+data.excludedUnverified:'')+(data.limited?' · Показаны первые 6':'')+' · Не является live-лентой.';
+  feedLoaded[mode]=data.status!=='unavailable'&&data.status!=='partial';
  }catch(e){$(state).textContent='Не удалось получить релизы: '+e.message}
 }
 for(const [id,target] of [['discoverTab','discover'],['followingTab','following'],['releasesTab','newReleases']])$(id).onclick=()=>{
