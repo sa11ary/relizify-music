@@ -36,3 +36,39 @@ test("UI distinguishes unavailable from empty",async()=>{
  assert.match(html,/data\.status==='unavailable'/);assert.match(html,/data\.status==='empty'/);
  assert.match(html,/img\.onerror=/);assert.match(html,/cover-fallback/);
 });
+
+test("exact artist ID lookup recovers recent albums outside first search page",async()=>{
+ const calls=[];
+ const fetchImpl=async url=>{
+  calls.push(String(url));
+  const u=new URL(url);
+  if(u.pathname==="/lookup")return response([record()]);
+  if(u.searchParams.get("entity")==="musicArtist")return response([{wrapperType:"artist",artistName:"The Weeknd",artistId:12345}]);
+  return response([]);
+ };
+ const r=await artistReleases("The Weeknd",{now,fetchImpl});
+ assert.equal(r.lookupUsed,true);assert.equal(r.releases.length,1);
+ assert.ok(calls.some(x=>x.includes("/lookup?")&&x.includes("id=12345")));
+});
+test("ambiguous artist IDs do not trigger lookup",async()=>{
+ let lookupCalls=0;
+ const fetchImpl=async url=>{
+  const u=new URL(url);
+  if(u.pathname==="/lookup"){lookupCalls++;return response([record()])}
+  if(u.searchParams.get("entity")==="musicArtist")return response([{wrapperType:"artist",artistName:"The Weeknd",artistId:123},{wrapperType:"artist",artistName:"The Weeknd",artistId:456}]);
+  return response([]);
+ };
+ const r=await artistReleases("The Weeknd",{now,fetchImpl});
+ assert.equal(lookupCalls,0);assert.equal(r.releases.length,0);
+});
+test("lookup failure does not discard successful initial search",async()=>{
+ const fetchImpl=async url=>{
+  const u=new URL(url);
+  if(u.pathname==="/lookup")return new Response("",{status:503});
+  if(u.searchParams.get("entity")==="musicArtist")return response([{wrapperType:"artist",artistName:"The Weeknd",artistId:123}]);
+  return response([record()]);
+ };
+ const r=await releaseFeed(["The Weeknd"],{now,fetchImpl});
+ assert.equal(r.status,"results");assert.equal(r.releases.length,1);
+ assert.equal(r.lookupFailures.upstream_5xx,1);
+});
