@@ -45,3 +45,8 @@ test("malformed catalog response is diagnosed without invented releases",async()
  const r=await musicBrainzFeed([artist],{now,musicbrainzImpl:async()=>({unexpected:true})});
  assert.equal(r.status,"unavailable");assert.equal(r.failureTypes.invalid_payload,1);
 });
+
+test("reject nonexistent calendar dates instead of rolling them into March",()=>{
+ const r=normalizeMusicBrainzGroups({"release-groups":[group({"first-release-date":"2026-02-30"})]},artist,new Date("2026-03-20T12:00:00Z"));
+ assert.equal(r.length,0);
+});
