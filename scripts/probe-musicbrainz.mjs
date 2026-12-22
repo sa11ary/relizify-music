@@ -1,0 +1,11 @@
+// Read-only public MusicBrainz smoke test; no D1, tokens, or production Worker.
+import {musicBrainzFeed} from "../src/musicbrainz-feed.js";
+const artist={mbid:"a74b1b7f-71a5-4011-9441-d0b5e4122711",name:"Radiohead"};
+const fetchImpl=async path=>{
+ const res=await fetch("https://musicbrainz.org/ws/2/"+path,{headers:{"User-Agent":"RelizifyMusic/1.3 (https://github.com/sa11ary/relizify-music)","Accept":"application/json"},signal:AbortSignal.timeout(10000)});
+ if(!res.ok)throw Error("MusicBrainz HTTP "+res.status);
+ return res.json();
+};
+const r=await musicBrainzFeed([artist],{musicbrainzImpl:fetchImpl});
+console.log(JSON.stringify({source:"MusicBrainz",status:r.status,checked:r.checked,succeeded:r.succeeded,failed:r.failed,releaseCount:r.releases.length,failureTypes:r.failureTypes}));
+if(r.succeeded!==1)process.exitCode=1;
