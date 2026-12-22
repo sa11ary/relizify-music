@@ -102,3 +102,33 @@ test("artist thumbnail uses only exact attributed album artwork",async()=>{
  assert.match(await artistArtwork("The Weeknd",{fetchImpl}),/300x300bb/);
  assert.equal(await artistArtwork("Drake",{fetchImpl}),null);
 });
+
+test("song discovery only includes a recent independently verified collection",async()=>{
+ const fetchImpl=async url=>{
+  const u=new URL(url),entity=u.searchParams.get("entity");
+  if(entity==="song")return response([{kind:"song",artistName:"The Weeknd",collectionId:901,releaseDate:"2026-12-12T00:00:00Z"}]);
+  if(u.pathname==="/lookup")return response([{...record(),collectionId:901,releaseDate:"2026-12-12T00:00:00Z"}]);
+  return response([]);
+ };
+ const r=await artistReleases("The Weeknd",{fetchImpl,now});
+ assert.deepEqual(r.releases.map(x=>x.id),["901"]);assert.equal(r.trackDiscoveryCount,1);
+});
+test("song discovery rejects old collection dates and collaboration attribution",async()=>{
+ const fetchImpl=async url=>{
+  const u=new URL(url),entity=u.searchParams.get("entity");
+  if(entity==="song")return response([{kind:"song",artistName:"The Weeknd",collectionId:901,releaseDate:"2026-12-12T00:00:00Z"},{kind:"song",artistName:"Justice & The Weeknd",collectionId:902,releaseDate:"2026-12-12T00:00:00Z"}]);
+  if(u.pathname==="/lookup")return response([{...record(),collectionId:901,releaseDate:"2020-01-01T00:00:00Z"},{...record(),collectionId:902,artistName:"Justice & The Weeknd"}]);
+  return response([]);
+ };
+ const r=await artistReleases("The Weeknd",{fetchImpl,now});
+ assert.equal(r.releases.length,0);
+});
+test("song discovery failure is diagnostic and does not erase album search",async()=>{
+ const fetchImpl=async url=>{
+  if(new URL(url).searchParams.get("entity")==="song")return new Response("",{status:429});
+  return response([record()]);
+ };
+ const r=await releaseFeed(["The Weeknd"],{fetchImpl,now});
+ assert.equal(r.status,"results");assert.equal(r.releases.length,1);
+ assert.equal(r.trackFailures.rate_limited,1);
+});
