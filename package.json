@@ -7,7 +7,7 @@
     "db:init": "wrangler d1 execute relizify-db --remote --file=./schema.sql",
     "dev": "wrangler dev",
     "test": "node --test",
-    "check:syntax": "node --check src/worker.js && node --check src/catalog.js && node --check src/wikidata.js && node --check src/releases.js && node --check test/catalog.test.js && node --check test/releases.test.js && node --check src/wikidata.js && node --check test/wikidata.test.js && node --check test/itunes-diagnostics.test.js",
+    "check:syntax": "node --check src/worker.js && node --check src/catalog.js && node --check src/wikidata.js && node --check src/releases.js && node --check test/catalog.test.js && node --check test/releases.test.js && node --check src/wikidata.js && node --check test/wikidata.test.js && node --check test/itunes-diagnostics.test.js && node --check src/musicbrainz-feed.js && node --check test/musicbrainz-feed.test.js",
     "build:preview": "wrangler deploy --env preview --dry-run --outdir dist-preview"
   },
   "devDependencies": {
