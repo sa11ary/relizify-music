@@ -1,3 +1,49 @@
+import miniappHtml from "./miniapp.html";
+import {musicbrainz,searchArtists,CatalogUnavailable} from "./catalog.js";
+const authError=(message,status=401)=>json({error:message},status);
+async function telegramUser(request,env){
+ const raw=request.headers.get("X-Telegram-Init-Data");
+ if(!raw||raw.length>8192||!env.BOT_TOKEN)throw Error("Open Mini App from Telegram");
+ const p=new URLSearchParams(raw),hash=p.get("hash"),date=Number(p.get("auth_date"));
+ if(!hash||!/^[0-9a-f]{64}$/i.test(hash)||!Number.isFinite(date)||Math.abs(Date.now()/1000-date)>86400)throw Error("Invalid or expired Telegram session");
+ const check=[...p.entries()].filter(([k])=>k!=="hash").sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\n");
+ const enc=new TextEncoder(),seed=await crypto.subtle.importKey("raw",enc.encode("WebAppData"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const derived=await crypto.subtle.sign("HMAC",seed,enc.encode(env.BOT_TOKEN));
+ const key=await crypto.subtle.importKey("raw",derived,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const bytes=new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(check)));
+ let diff=0;for(let i=0;i<32;i++)diff|=bytes[i]^parseInt(hash.slice(i*2,i*2+2),16);
+ if(diff)throw Error("Invalid Telegram signature");
+ const user=JSON.parse(p.get("user")||"null");
+ if(!user||!Number.isSafeInteger(user.id)||user.id<=0)throw Error("Telegram user missing");
+ return String(user.id);
+}
+async function miniappApi(request,env,url){
+ let chatId;try{chatId=await telegramUser(request,env)}catch(e){return authError(e.message)}
+ if(url.pathname==="/api/subscriptions"&&request.method==="GET"){
+  const r=await env.DB.prepare("SELECT a.mbid,a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name").bind(chatId).all();
+  return json({artists:r.results||[]});
+ }
+ if(url.pathname==="/api/search"&&request.method==="GET"){
+  const q=(url.searchParams.get("q")||"").trim();
+  if(q.length<2)return authError("Введите минимум 2 символа",400);
+  try{return json({artists:await searchArtists(env,q)})}
+  catch(e){if(e instanceof CatalogUnavailable)return authError(e.message,503);throw e}
+ }
+ if(url.pathname==="/api/subscriptions"&&["POST","DELETE"].includes(request.method)){
+  const body=await request.json(),mbid=String(body.mbid||"");
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid))return authError("Invalid MusicBrainz ID",400);
+  if(request.method==="DELETE")await env.DB.prepare("DELETE FROM subscriptions WHERE chat_id=? AND artist_mbid=?").bind(chatId,mbid).run();
+  else{
+   const name=String(body.name||"").trim().slice(0,200);
+   if(!name)return authError("Artist name required",400);
+   await env.DB.prepare("INSERT OR IGNORE INTO users(chat_id) VALUES (?)").bind(chatId).run();
+   await env.DB.prepare("INSERT OR IGNORE INTO artists(mbid,name) VALUES (?,?)").bind(mbid,name).run();
+   await env.DB.prepare("INSERT OR IGNORE INTO subscriptions(chat_id,artist_mbid) VALUES (?,?)").bind(chatId,mbid).run();
+  }
+  return json({ok:true});
+ }
+ return authError("Not found",404);
+}
 // RELIZIFY MUSIC — Cloudflare Worker + D1 + Telegram Bot API
 // Secrets: BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET; never put them in wrangler.toml.
 const TG = (env, method) => `https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`;
@@ -21,11 +67,6 @@ function isReleaseWindow() {
 function kyivDate(d = new Date()) {
   const p = localParts(d);
   return `${p.year}-${p.month}-${p.day}`;
-}
-async function musicbrainz(path) {
-  const response = await fetch(`https://musicbrainz.org/ws/2/${path}`, { headers: { "User-Agent": "RelizifyMusic/1.0 (https://github.com/sa11ary/relizify-music)", "Accept": "application/json" } });
-  if (!response.ok) throw new Error(`MusicBrainz HTTP ${response.status}`);
-  return response.json();
 }
 function spotifySearch(artist, release) {
   return `https://open.spotify.com/search/${encodeURIComponent(artist + " " + release)}`;
@@ -51,7 +92,7 @@ async function checkReleases(env) {
   // One artist per minute to respect MusicBrainz's ~1 request/sec policy.
   const artist = await env.DB.prepare("SELECT a.mbid, a.name FROM artists a WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.artist_mbid = a.mbid) ORDER BY COALESCE(a.last_checked, '1970-01-01') ASC LIMIT 1").first();
   if (!artist) return { checked: 0 };
-  const data = await musicbrainz(`release-group?artist=${encodeURIComponent(artist.mbid)}&type=album|single|ep&limit=100&fmt=json`);
+  const data = await musicbrainz(`release-group?artist=${encodeURIComponent(artist.mbid)}&type=album|single|ep&limit=100&fmt=json`,{cacheSeconds:120});
   const releases = data["release-groups"] || [];
   const today = kyivDate();
   // Only releases dated today or tomorrow; never alert for an old catalog.
@@ -101,8 +142,9 @@ async function handleUpdate(env, update) {
       await env.DB.prepare("DELETE FROM subscriptions WHERE chat_id = ? AND artist_mbid = ?").bind(chatId, row.mbid).run();
       await reply(env, chatId, `Отписался от ${row.name}`); return;
     }
-    const data = await musicbrainz(`artist?query=${encodeURIComponent('artist:"' + name.replaceAll('"', '') + '"')}&limit=5&fmt=json`);
-    const match = data.artists?.[0];
+    let matches;
+    try { matches = await searchArtists(env,name); } catch(err) { if(err instanceof CatalogUnavailable){await reply(env,chatId,err.message);return}throw err }
+    const match = matches[0];
     if (!match) { await reply(env, chatId, "Артист не найден в MusicBrainz. Попробуй другое написание."); return; }
     await env.DB.prepare("INSERT OR IGNORE INTO users(chat_id, first_name) VALUES (?, ?)").bind(chatId, msg.from?.first_name || "").run();
     await env.DB.prepare("INSERT OR IGNORE INTO artists(mbid, name) VALUES (?, ?)").bind(match.id, match.name).run();
@@ -116,6 +158,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return json({ ok: true, service: "relizify-music" });
+    if (url.pathname === "/" && request.method === "GET") return new Response(miniappHtml,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
+    if (url.pathname.startsWith("/api/")) {try{return await miniappApi(request,env,url)}catch(err){console.error("Mini App API",String(err));return authError("Сервис временно недоступен",500)}}
     if (url.pathname !== "/telegram" || request.method !== "POST") return new Response("Not found", { status: 404 });
     if (!env.TELEGRAM_WEBHOOK_SECRET || request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) return new Response("Forbidden", { status: 403 });
     try {
