@@ -2,6 +2,7 @@ export {MusicBrainzGate} from "./musicbrainz-gate.js";
 import miniappHtml from "./miniapp.html";
 import {releaseFeed,CURATED_ARTISTS,artistArtwork} from "./releases.js";
 import {musicbrainz,searchArtists,CatalogUnavailable} from "./catalog.js";
+import {musicBrainzFeed} from "./musicbrainz-feed.js";
 const authError=(message,status=401)=>json({error:message},status);
 async function telegramUser(request,env){
  const raw=request.headers.get("X-Telegram-Init-Data");
@@ -28,12 +29,22 @@ async function miniappApi(request,env,url){
  if(url.pathname==="/api/releases"&&request.method==="GET"){
   const mode=url.searchParams.get("mode");
   if(mode!=="following"&&mode!=="curated")return authError("Invalid feed mode",400);
-  let names;
+  let names,feed;
   if(mode==="following"){
-   const r=await env.DB.prepare("SELECT a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name LIMIT 6").bind(chatId).all();
-   names=(r.results||[]).map(a=>a.name);
-  }else names=CURATED_ARTISTS;
-  const feed=await releaseFeed(names);
+   const r=await env.DB.prepare("SELECT a.mbid,a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name LIMIT 6").bind(chatId).all();
+   const artists=r.results||[];
+   names=artists.map(a=>a.name);
+   // Use the user's verified MusicBrainz artist IDs instead of ambiguous
+   // string matching. Keep iTunes as a fallback if the catalog is unavailable.
+   const mb=await musicBrainzFeed(artists,{env});
+   if(mb.status==="unavailable"&&artists.length){
+    const apple=await releaseFeed(names);
+    feed={...apple,source:apple.source+" (MusicBrainz unavailable)",musicbrainzFailureTypes:mb.failureTypes};
+   }else feed=mb;
+  }else{
+   names=CURATED_ARTISTS;
+   feed=await releaseFeed(names);
+  }
   return new Response(JSON.stringify({...feed,mode,limited:names.length===6}),{headers:{"content-type":"application/json","cache-control":"private, max-age=300"}});
  }
  if(url.pathname==="/api/artist-artwork"&&request.method==="GET"){
