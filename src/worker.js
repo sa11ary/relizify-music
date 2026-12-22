@@ -1,3 +1,57 @@
+import miniappHtml from "./miniapp.html";
+
+const authError = (message, status = 401) => json({ error: message }, status);
+async function verifyTelegramInitData(request, env) {
+  const raw = request.headers.get("X-Telegram-Init-Data");
+  if (!raw || raw.length > 8192 || !env.BOT_TOKEN) throw Error("Telegram authentication required");
+  const params = new URLSearchParams(raw);
+  const hash = params.get("hash");
+  const authDate = Number(params.get("auth_date"));
+  if (!hash || !/^[0-9a-f]{64}$/i.test(hash) || !Number.isFinite(authDate) || Math.abs(Date.now()/1000-authDate)>86400) throw Error("Invalid or expired Telegram session");
+  const check = [...params.entries()].filter(([k])=>k!=="hash").sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
+  const enc = new TextEncoder();
+  const secret = await crypto.subtle.importKey("raw",enc.encode("WebAppData"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const derived = await crypto.subtle.sign("HMAC",secret,enc.encode(env.BOT_TOKEN));
+  const key = await crypto.subtle.importKey("raw",derived,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(check)));
+  const supplied = Uint8Array.from(hash.match(/../g),x=>parseInt(x,16));
+  if(signature.length!==supplied.length)throw Error("Invalid Telegram signature");
+  let diff=0;for(let i=0;i<signature.length;i++)diff|=signature[i]^supplied[i];
+  if(diff!==0)throw Error("Invalid Telegram signature");
+  const user=JSON.parse(params.get("user")||"null");
+  if(!user || !Number.isSafeInteger(user.id) || user.id<=0)throw Error("Telegram user missing");
+  return String(user.id);
+}
+async function miniappApi(request,env,url){
+  let chatId;
+  try{chatId=await verifyTelegramInitData(request,env)}catch(err){return authError(String(err.message||err))}
+  if(url.pathname==="/api/subscriptions" && request.method==="GET"){
+    const data=await env.DB.prepare("SELECT a.mbid,a.name FROM subscriptions s JOIN artists a ON a.mbid=s.artist_mbid WHERE s.chat_id=? ORDER BY a.name").bind(chatId).all();
+    return json({artists:data.results||[]});
+  }
+  if(url.pathname==="/api/search" && request.method==="GET"){
+    const q=(url.searchParams.get("q")||"").trim().slice(0,100);
+    if(q.length<2)return authError("Enter at least 2 characters",400);
+    const data=await musicbrainz("artist?query="+encodeURIComponent('artist:"'+q.replaceAll('"','')+'"')+"&limit=8&fmt=json");
+    return json({artists:(data.artists||[]).map(a=>({id:a.id,name:a.name,disambiguation:a.disambiguation||""}))});
+  }
+  if(url.pathname==="/api/subscriptions" && ["POST","DELETE"].includes(request.method)){
+    const body=await request.json();
+    const mbid=String(body.mbid||"");
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid))return authError("Invalid artist ID",400);
+    if(request.method==="DELETE"){
+      await env.DB.prepare("DELETE FROM subscriptions WHERE chat_id=? AND artist_mbid=?").bind(chatId,mbid).run();
+    }else{
+      const name=String(body.name||"").trim().slice(0,200);
+      if(!name)return authError("Artist name required",400);
+      await env.DB.prepare("INSERT OR IGNORE INTO users(chat_id) VALUES (?)").bind(chatId).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO artists(mbid,name) VALUES (?,?)").bind(mbid,name).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO subscriptions(chat_id,artist_mbid) VALUES (?,?)").bind(chatId,mbid).run();
+    }
+    return json({ok:true});
+  }
+  return authError("Not found",404);
+}
 // RELIZIFY MUSIC — Cloudflare Worker + D1 + Telegram Bot API
 // Secrets: BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET; never put them in wrangler.toml.
 const TG = (env, method) => `https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`;
@@ -116,6 +170,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return json({ ok: true, service: "relizify-music" });
+    if (url.pathname === "/" && request.method === "GET") return new Response(miniappHtml, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    if (url.pathname.startsWith("/api/")) { try { return await miniappApi(request,env,url); } catch(err) { console.error("Mini App API error",String(err));return authError("Request failed",500); } }
     if (url.pathname !== "/telegram" || request.method !== "POST") return new Response("Not found", { status: 404 });
     if (!env.TELEGRAM_WEBHOOK_SECRET || request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) return new Response("Forbidden", { status: 403 });
     try {
