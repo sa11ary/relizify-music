@@ -55,3 +55,17 @@ test("MusicBrainz Durable Object serializes concurrent calls",async()=>{
   assert.ok(stamps[1]-stamps[0]>=1000);
  }finally{globalThis.fetch=original}
 });
+
+test("historical catalog is only returned when explicitly requesting a wider window",()=>{
+ const older=album({releaseDate:"2026-08-20T00:00:00Z"});
+ assert.equal(normalizeReleases({results:[older]},"The Weeknd",now).length,0);
+ const historical=normalizeReleases({results:[older]},"The Weeknd",now,365);
+ assert.equal(historical.length,1);
+ assert.match(historical[0].artwork,/300x300bb/);
+});
+test("Mini App labels archived releases as older, not new",async()=>{
+ const fs=await import("node:fs/promises");
+ const html=await fs.readFile(new URL("../src/miniapp.html",import.meta.url),"utf8");
+ assert.match(html,/data.status==='archive'/);
+ assert.match(html,/НЕ новые релизы/);
+});
