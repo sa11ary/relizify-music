@@ -5,7 +5,12 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "db:init": "wrangler d1 execute relizify-db --remote --file=./schema.sql",
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "test": "node --test",
+    "check:syntax": "node --check src/worker.js && node --check src/catalog.js && node --check test/catalog.test.js",
+    "build:preview": "wrangler deploy --env preview --dry-run --outdir dist-preview"
   },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
 }
