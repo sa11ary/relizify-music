@@ -17,3 +17,17 @@ APP_NAME = "RELIZIFY MUSIC"
 type = "Text"
 globs = ["**/*.html"]
 fallthrough = true
+
+# Isolated preview environment. Placeholder D1 ID is deliberately NOT a real database.
+# No cron triggers are defined for this environment.
+[env.preview]
+name = "relizify-music-preview-isolated"
+
+[env.preview.vars]
+APP_NAME = "RELIZIFY MUSIC (TEST)"
+TEST_MODE = "true"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "relizify-preview-fixture"
+database_id = "00000000-0000-0000-0000-000000000000"
