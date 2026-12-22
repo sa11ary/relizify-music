@@ -3,6 +3,7 @@
 import {musicbrainz} from "./catalog.js";
 const MBID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const WINDOW_DAYS=45;
+const MAX_ARTISTS=6;
 export function normalizeMusicBrainzGroups(data,artist,now=new Date()){
  const cutoff=now.getTime()-WINDOW_DAYS*86400000;
  const unique=new Map();
@@ -21,14 +22,16 @@ export function normalizeMusicBrainzGroups(data,artist,now=new Date()){
  return [...unique.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
 }
 export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImpl=musicbrainz}={}){
- const list=(Array.isArray(artists)?artists:[]).filter(a=>a&&MBID.test(a.mbid||"")&&a.name).slice(0,6);
- const releases=[],failures={};let succeeded=0,failed=0;
+ const list=(Array.isArray(artists)?artists:[]).filter(a=>a&&MBID.test(a.mbid||"")&&a.name).slice(0,MAX_ARTISTS);
+ const releases=[],failures={};let succeeded=0,failed=0,scanned=0,truncated=0;
  // Serial requests through the existing DO rate limiter, no parallel bursts.
  for(const artist of list){
   try{
    const path="release-group?artist="+encodeURIComponent(artist.mbid)+"&limit=100&fmt=json";
    const data=await musicbrainzImpl(path,{env,cacheSeconds:3600});
    if(!Array.isArray(data?.["release-groups"]))throw Error("invalid_musicbrainz_payload");
+   scanned+=data["release-groups"].length;
+   if(data["release-group-count"]>data["release-groups"].length)truncated++;
    releases.push(...normalizeMusicBrainzGroups(data,artist,now));succeeded++;
   }catch(e){
    failed++;const kind=e?.message==="invalid_musicbrainz_payload"?"invalid_payload":"catalog_unavailable";
@@ -36,5 +39,5 @@ export async function musicBrainzFeed(artists,{env,now=new Date(),musicbrainzImp
   }
  }
  const status=!list.length?"no_artists":!succeeded?"unavailable":failed?"partial":releases.length?"results":"empty";
- return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,source:"MusicBrainz release groups (first 100 per artist; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
+ return {releases:releases.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36),status,partial:failed>0,failed,succeeded,checked:list.length,failureTypes:failures,scanned,truncated,source:"MusicBrainz release groups (first 100 per artist; not exhaustive)",windowDays:WINDOW_DAYS,generatedAt:now.toISOString()};
 }
