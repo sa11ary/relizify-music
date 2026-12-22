@@ -13,6 +13,12 @@ try{
  const ar=await fetch(artistUrl,{signal:ctrl.signal});const ad=await ar.json();
  const ids=[...new Set((ad.results||[]).filter(x=>x.wrapperType==="artist"&&String(x.artistName||"").toLocaleLowerCase()==="the weeknd"&&Number.isSafeInteger(x.artistId)).map(x=>x.artistId))];
  report.artistSearchHttp=ar.status;report.exactArtistIds=ids.length;
+ // Do not print raw IDs or names: inspect whether album-search records
+ // corroborate exactly one of the artist-search candidates.
+ const exactIds=[...new Set(exact.map(x=>x.artistId).filter(x=>Number.isSafeInteger(x)))];
+ report.exactAlbumArtistIds=exactIds.length;
+ report.candidateIdsWithExactAlbums=ids.filter(id=>exactIds.includes(id)).length;
+ report.candidateExactAlbumCounts=ids.map(id=>exact.filter(x=>x.artistId===id).length);
  if(ids.length===1){
   const lr=await fetch("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(ids[0]),entity:"album",limit:"200",country:"US"}),{signal:ctrl.signal});
   const ld=await lr.json();const albums=(ld.results||[]).filter(x=>x.wrapperType==="collection"&&x.collectionType==="Album");
