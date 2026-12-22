@@ -7,13 +7,31 @@ const originalCaches=globalThis.caches;
 const idA="11111111-1111-4111-8111-111111111111";
 const idB="22222222-2222-4222-8222-222222222222";
 function db(artists=[]){
- return {MB_GATE:{idFromName:()=> "fixture-global",get:()=>({fetch:async()=>globalThis.fetch("https://musicbrainz.org/ws/2/artist?fixture")})},DB:{prepare(sql){
-  assert.match(sql,/SELECT mbid AS id,name FROM artists/);
-  return {bind(pattern,exact){return {async all(){
-   const q=pattern.slice(1,-1);
-   return {results:artists.filter(a=>a.name.toLowerCase().includes(q)).sort((a,b)=>(a.name.toLowerCase()===exact?-1:0)-(b.name.toLowerCase()===exact?-1:0)).slice(0,10).map(a=>({id:a.id,name:a.name}))};
-  }}}};
- }}};
+ return {
+  MB_GATE:{
+   idFromName:()=> "fixture-global",
+   get:()=>({fetch:async()=>globalThis.fetch("https://musicbrainz.org/ws/2/artist?fixture")})
+  },
+  DB:{
+   prepare(sql){
+    assert.match(sql,/SELECT mbid AS id,name FROM artists/);
+    return {
+     bind(pattern,exact){
+      return {
+       async all(){
+        const q=pattern.slice(1,-1);
+        return {results:artists
+         .filter(a=>a.name.toLowerCase().includes(q))
+         .sort((a,b)=>(a.name.toLowerCase()===exact?-1:0)-(b.name.toLowerCase()===exact?-1:0))
+         .slice(0,10)
+         .map(a=>({id:a.id,name:a.name}))};
+       }
+      };
+     }
+    };
+   }
+  }
+ };
 }
 test.after(()=>{globalThis.fetch=originalFetch;globalThis.caches=originalCaches});
 test("artist search parses MusicBrainz fixtures",async()=>{
