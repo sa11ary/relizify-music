@@ -1,3 +1,16 @@
+## Release candidate checklist (do not deploy automatically)
+
+- UI listening links are **Spotify SEARCH links** built from artist and release title; they are not verified direct Spotify track/album links. iTunes remains metadata-only. No Premium or Spotify API credentials.
+- MusicBrainz traffic now goes through a single-name SQLite Durable Object `MB_GATE` with 1150ms spacing and persisted last-request timestamp. The Durable Object binding is mandatory for live artist searches and scheduled checks; missing binding fails closed. This controls Worker-originated MusicBrainz traffic **within this Cloudflare account/namespace**, not requests made by unrelated services. MusicBrainz can still return 503.
+- Wrangler `[env.preview]` and Workers Builds top-level `[previews]` are separate. Both have TEST_MODE and a **deliberately invalid placeholder D1 ID**. For a working preview, create a separate TEST D1 and replace the placeholder in both preview bindings; do not copy production D1 ID. Preview secrets must be separate and fake. Cloudflare previews may trigger automatic builds on branch pushes; review branch controls.
+- D1 tables are unchanged: `users`, `artists`, `subscriptions`, `notifications`. No migration of D1 is required. The new `[[migrations]]` stanza is a **Durable Object class migration**, not a D1 table migration.
+- **Do not merge `main` into this branch blindly.** `main` is Spotify-only and has diverged from the legacy-MusicBrainz base. Resolve `src/worker.js`, `wrangler.toml`, `src/miniapp.html`, and README conflicts deliberately. Use this branch's D1 schema and MusicBrainz/Apple metadata implementation if the goal is no-Premium operation; preserve main-only features separately if required.
+- Before deploying production, back up/export the D1 database and record the current production Worker version. Confirm Cloudflare Worker `DB` points to the existing D1 database ID and `BOT_TOKEN`/`TELEGRAM_WEBHOOK_SECRET` remain present as secrets in the existing Worker. **Do not run `db:init`, migrations against D1, delete tables, reset the bot token, or call Telegram `setWebhook`** when replacing code on the same Worker URL. Existing Telegram webhook continues pointing to the same `/telegram` URL.
+- If Cloudflare Git integration deploys `main`, merging a tested conflict-resolved release commit into `main` is the normal production path. First validate a separate isolated Worker with a TEST database and TEST bot; then review merge and CI. Directly deploying this diverged branch to the production Worker can be overwritten by the next automatic main build and is **not** recommended.
+- Verify `npm ci` (if lockfile consistent), `npm test`, `npm run check:syntax`, and `npm run build:preview` at the exact final SHA. A successful dry-run is not an end-to-end Telegram test. Confirm health, signed Mini App auth, search 503 fallback, subscription list and Telegram /start /list on a non-production test bot before switching production.
+
+---
+
 ## Mini App release UI experiment (not deployed)
 
 - **Following** shows the existing D1 subscriptions and up to six artists' recent releases; **New releases** is a **fixed editorial list of six well-known artists**, not a measured popularity ranking.
