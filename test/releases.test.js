@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {normalizeReleases,artwork,releaseFeed,CURATED_ARTISTS} from "../src/releases.js";
+const now=new Date("2026-12-23T12:00:00Z");
+const album=(overrides={})=>({wrapperType:"collection",collectionType:"Album",artistName:"The Weeknd",collectionId:123,collectionName:"Fixture Album",releaseDate:"2026-12-20T00:00:00Z",artworkUrl100:"https://is1-ssl.mzstatic.com/image/thumb/abc/100x100bb.jpg",collectionViewUrl:"https://music.apple.com/us/album/example/123",trackCount:9,...overrides});
+test("real source fixtures normalize dates and artwork",()=>{
+ const result=normalizeReleases({results:[album()]}, "The Weeknd",now);
+ assert.equal(result.length,1);assert.equal(result[0].date,"2026-12-20");assert.match(result[0].artwork,/300x300bb/);assert.equal(result[0].source,"Apple iTunes Search API");
+});
+test("no fake releases, old/future/unrelated records excluded",()=>{
+ const result=normalizeReleases({results:[album({releaseDate:"2020-01-01"}),album({artistName:"Someone Else"}),album({releaseDate:"2027-01-01"}),{artistName:"The Weeknd",collectionName:"no metadata"}]},"The Weeknd",now);
+ assert.deepEqual(result,[]);
+});
+test("missing or untrusted artwork is null and UI provides fallback",()=>{
+ assert.equal(artwork(null),null);assert.equal(artwork("https://example.org/fake.png"),null);
+});
+test("partial feed remains labelled and no fake items on upstream 503",async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response("busy",{status:503});
+ try{const result=await releaseFeed(["The Weeknd"]);assert.equal(result.partial,true);assert.equal(result.releases.length,0);assert.equal(result.failed,1)}
+ finally{globalThis.fetch=original}
+});
+test("curated list is explicitly fixed rather than an asserted popularity chart",()=>{assert.ok(CURATED_ARTISTS.length>=3);assert.ok(CURATED_ARTISTS.includes("The Weeknd"))});
+test("Mini App exposes three tabs and safe artwork fallback",async()=>{
+ const fs=await import("node:fs/promises");const html=await fs.readFile(new URL("../src/miniapp.html",import.meta.url),"utf8");
+ for(const id of ["discoverTab","followingTab","releasesTab","followingReleases","curatedReleases"])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(html,/img\.onerror=/);assert.match(html,/не выдуманные релизы/);
+});
