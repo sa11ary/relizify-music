@@ -1,3 +1,13 @@
+# Spotify migration — IMPORTANT (2026-12-22)
+
+The Worker and Mini App now use the **Spotify Web API**, not MusicBrainz. **Before redeploying**, open Cloudflare D1 → relizify-db → Console and execute the full contents of [spotify-migration.sql](spotify-migration.sql). The old MusicBrainz tables and subscriptions are preserved but **cannot be automatically converted** to Spotify artist IDs: follow artists again in the Mini App or via /follow.
+
+In Cloudflare Workers → relizify-music → Settings → Variables and Secrets, add encrypted secrets **SPOTIFY_CLIENT_ID** and **SPOTIFY_CLIENT_SECRET** from your own [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Never post secrets in chat or GitHub. Spotify API access is subject to Spotify's current development-mode eligibility, app access restrictions, quotas and policies; credentials alone do not guarantee access. After adding secrets and running SQL migration, deploy latest GitHub commit and test /follow and Mini App search. Existing Telegram BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET must remain unchanged.
+
+Spotify notifications now include **Spotify album/single artwork and a direct Spotify album/single URL**, not a search URL. Detection remains limited to the release window, up to 50 latest artist releases per scan and one artist per minute. This detects **albums and singles**, not individual tracks on albums. Some Spotify endpoints may be restricted depending on your developer app. There is no Spotify login or playlist import yet.
+
+---
+
 # RELIZIFY MUSIC 🎵
 
 Telegram bot: [@RelizifyMusicBot](https://t.me/RelizifyMusicBot)
