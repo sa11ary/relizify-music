@@ -9,6 +9,16 @@ try{
  const exact=items.filter(x=>String(x.artistName||"").toLocaleLowerCase()==="the weeknd");
  const recent=exact.filter(x=>{const d=Date.parse(x.releaseDate||"");return Number.isFinite(d)&&d>=Date.now()-45*86400000&&d<=Date.now()});
  const report={httpStatus:response.status,contentType:response.headers.get("content-type"),resultCount:data?.resultCount??null,received:items.length,exactArtist:exact.length,recentExact:recent.length,collaborationDisplayNames:items.filter(x=>/the weeknd/i.test(x.artistName||"")&&String(x.artistName).toLocaleLowerCase()!=="the weeknd").length,validArtwork:recent.filter(x=>/^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(x.artworkUrl100||"")).length};
+ const artistUrl="https://itunes.apple.com/search?"+new URLSearchParams({term:"The Weeknd",entity:"musicArtist",media:"music",limit:"25",country:"US"});
+ const ar=await fetch(artistUrl,{signal:ctrl.signal});const ad=await ar.json();
+ const ids=[...new Set((ad.results||[]).filter(x=>x.wrapperType==="artist"&&String(x.artistName||"").toLocaleLowerCase()==="the weeknd"&&Number.isSafeInteger(x.artistId)).map(x=>x.artistId))];
+ report.artistSearchHttp=ar.status;report.exactArtistIds=ids.length;
+ if(ids.length===1){
+  const lr=await fetch("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(ids[0]),entity:"album",limit:"200",country:"US"}),{signal:ctrl.signal});
+  const ld=await lr.json();const albums=(ld.results||[]).filter(x=>x.wrapperType==="collection"&&x.collectionType==="Album");
+  report.lookupHttp=lr.status;report.lookupAlbums=albums.length;
+  report.lookupRecentExact=albums.filter(x=>String(x.artistName||"").toLocaleLowerCase()==="the weeknd"&&Date.parse(x.releaseDate||"")>=Date.now()-45*86400000&&Date.parse(x.releaseDate||"")<=Date.now()).length;
+ }
  console.log(JSON.stringify(report));
  if(!response.ok||!Array.isArray(data?.results))process.exitCode=1;
 }catch(e){console.error("Live iTunes probe failed:",e?.name||"unknown");process.exitCode=1}
