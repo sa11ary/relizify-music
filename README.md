@@ -1,3 +1,24 @@
+# Experimental hybrid Mini App branch
+
+**Branch: `miniapp-releases-ui` — DO NOT deploy to production yet.** Production is intentionally left on its manually selected rollback; `main` has not been modified by this work.
+
+- MusicBrainz remains the release catalog; **no Spotify Premium or Spotify credentials are required** for artist search, follow/unfollow or release notifications.
+- MusicBrainz requests now have bounded retry, a short timeout and edge caching. Artist search falls back to existing artist names in the **original D1 `artists` table** if MusicBrainz is busy (503). When no cached/local result exists, Mini App returns a clear Russian 503 message instead of generic 500.
+- Mini App is served at `/`; `/api/search`, `/api/subscriptions` use Telegram initData signature verification. `/telegram` webhook remains intact.
+- **No D1 migration or destructive SQL required.** Tables `users`, `artists`, `subscriptions`, `notifications` remain unchanged. Existing subscriptions remain visible.
+- Spotify playlist import is **not implemented in this branch**. A public playlist URL alone is not proof the Spotify Web API allows reading its tracks without developer-app restrictions. Import needs a separately verified data source or eligible API access; no scraping or credential bypass is assumed.
+- The Spotify listen button is a **Spotify search URL**, not a verified album deep link.
+
+## Safe validation plan
+
+1. Do not switch production to this branch. Deploy to a separate staging Worker name and staging URL; **do not configure the live bot webhook or live cron** in staging.
+2. Verify build and `GET /`, `GET /health`.
+3. In a Telegram Web App staging context, test `Big Baby Tape` and `The Weeknd` search. For 503, confirm either D1 fallback results or a clear temporary-unavailable message.
+4. Verify `/api/subscriptions` displays existing records using a **copy** of the database, or read-only access to the live database. Avoid mutating production D1 while testing.
+5. Review logs, then decide whether to merge and deploy. No automatic production deploy is part of this change.
+
+---
+
 # RELIZIFY MUSIC 🎵
 
 Telegram bot: [@RelizifyMusicBot](https://t.me/RelizifyMusicBot)
