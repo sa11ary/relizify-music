@@ -24,7 +24,7 @@ async function loadSubs(){if(!logged)return;try{const data=await api('/api/subsc
 $('searchForm').onsubmit=async e=>{e.preventDefault();const q=$('query').value.trim();if(q.length<2)return;$('searchBtn').disabled=true;$('searchNote').textContent='Ищем артистов…';$('results').replaceChildren();try{const data=await api('/api/search?q='+encodeURIComponent(q));$('searchNote').textContent=data.artists?.length?'Проверь исполнителя перед подпиской: одинаковые имена возможны':'Совпадений с подтверждённым MusicBrainz ID не найдено';for(const a of data.artists||[])$('results').appendChild(row(a,subs.some(s=>s.mbid===a.id)))}catch(err){$('searchNote').textContent=err.message}finally{$('searchBtn').disabled=false}};
 function coverNode(url){
  const fallback=document.createElement('div');fallback.className='cover cover-fallback';fallback.textContent='♫';
- if(!url||!/^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(url))return fallback;
+ if(!url||!(/^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(url)||/^https:\/\/coverartarchive\.org\/release-group\/[0-9a-f-]{36}\/front-250$/.test(url)))return fallback;
  const img=document.createElement('img');img.className='cover';img.alt='Обложка релиза';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=url;
  img.onerror=()=>img.replaceWith(fallback);return img;
 }
