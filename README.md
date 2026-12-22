@@ -1,3 +1,13 @@
+## New artist search fallback during MusicBrainz 503
+
+When MusicBrainz returns 503, the Mini App now tries (1) the existing D1 artist catalog and (2) **Wikidata API** `wbsearchentities` + `wbgetentities`. It accepts only an **exact normalized artist label** and a Wikidata **P434 MusicBrainz artist ID** with valid UUID syntax. Entities with zero or multiple P434 values are rejected; IDs are never generated from iTunes or Spotify identifiers. The user must choose among disambiguated search results. Telegram `/follow` refuses fuzzy matches or multiple exact matches. Existing D1 subscriptions are untouched.
+
+This is a **best-effort backup**, not a guaranteed live search: Wikidata can be unavailable, labels may differ from stage names, and Wikidata P434 mappings can be incomplete or inaccurate. P434 is a referenced cross-database identifier, not proof of current MusicBrainz availability. New subscriptions with a valid MBID are compatible with the existing MusicBrainz release scan, but release notifications still depend on MusicBrainz availability. The 503 in the *currently deployed production* will remain until an explicitly approved deployment; this branch does not alter production.
+
+Tests use mocked Wikidata responses; they do not prove live endpoint accessibility. Check actual `The Weeknd` and `Big Baby Tape` from a test Worker and test bot before production.
+
+---
+
 ## Release candidate checklist (do not deploy automatically)
 
 - UI listening links are **Spotify SEARCH links** built from artist and release title; they are not verified direct Spotify track/album links. iTunes remains metadata-only. No Premium or Spotify API credentials.
