@@ -158,6 +158,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return json({ ok: true, service: "relizify-music" });
+    if (env.TEST_MODE === "true" && url.pathname === "/telegram") return json({error:"webhook disabled in test mode"},403);
     if (url.pathname === "/" && request.method === "GET") return new Response(miniappHtml,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     if (url.pathname.startsWith("/api/")) {try{return await miniappApi(request,env,url)}catch(err){console.error("Mini App API",String(err));return authError("Сервис временно недоступен",500)}}
     if (url.pathname !== "/telegram" || request.method !== "POST") return new Response("Not found", { status: 404 });
@@ -173,6 +174,7 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
+    if (env.TEST_MODE === "true") return;
     ctx.waitUntil(checkReleases(env).then(result => console.log("Release scan", JSON.stringify(result))).catch(err => console.error("Release scan failed", String(err))));
   }
 };
