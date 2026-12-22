@@ -51,6 +51,17 @@ async function miniappApi(request,env,url){
   }else{
    names=CURATED_ARTISTS;
    feed=await releaseFeed(names);
+   // The six curated artists can genuinely have zero releases in 45 days.
+   // Show their last verified catalog entries separately, never label old music new.
+   if(feed.status==="empty"){
+    const archive=await releaseFeed(names,{windowDays:365});
+    if(archive.releases.length){
+     feed={...archive,status:"archive",recentWindowDays:45,archiveWindowDays:365,
+      source:"Apple iTunes verified catalog (historical fallback; not new releases)"};
+    }else if(archive.status==="unavailable"||archive.status==="partial"){
+     feed={...archive,status:"partial",recentWindowDays:45,archiveWindowDays:365};
+    }
+   }
   }
   return new Response(JSON.stringify({...feed,mode,limited:names.length===6}),{headers:{"content-type":"application/json","cache-control":"private, max-age=300"}});
  }
