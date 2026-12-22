@@ -14,7 +14,7 @@ export function normalizeMusicBrainzGroups(data,artist,now=new Date()){
   const raw=g["first-release-date"];
   if(typeof raw!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(raw))continue;
   const date=Date.parse(raw+"T00:00:00Z");
-  if(!Number.isFinite(date)||date<cutoff||date>now.getTime())continue;
+  if(!Number.isFinite(date)||new Date(date).toISOString().slice(0,10)!==raw||date<cutoff||date>now.getTime())continue;
   const credits=g["artist-credit"];
   if(!Array.isArray(credits)||!credits.some(c=>c?.artist?.id?.toLowerCase()===artist.mbid.toLowerCase()))continue;
   unique.set(g.id,{id:"mb:"+g.id,title:g.title,artist:artist.name,date:raw,type:g["primary-type"]==="Single"?"Сингл":g["primary-type"]==="EP"?"EP":"Альбом",artwork:"https://coverartarchive.org/release-group/"+g.id+"/front-250",url:"https://musicbrainz.org/release-group/"+g.id,source:"MusicBrainz"});
