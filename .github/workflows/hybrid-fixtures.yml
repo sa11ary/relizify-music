@@ -1,0 +1,28 @@
+name: Hybrid Mini App fixture checks
+on:
+  push:
+    branches: [miniapp-releases-ui]
+  workflow_dispatch:
+jobs:
+  fixture-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      BOT_TOKEN: "000000:FAKE_TEST_TOKEN"
+      TELEGRAM_WEBHOOK_SECRET: "FAKE_TEST_WEBHOOK_SECRET"
+      SPOTIFY_CLIENT_ID: "FAKE_TEST_CLIENT_ID"
+      SPOTIFY_CLIENT_SECRET: "FAKE_TEST_CLIENT_SECRET"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies (no Cloudflare auth)
+        run: npm install --ignore-scripts
+      - name: Syntax checks
+        run: npm run check:syntax
+      - name: Offline fixture tests
+        run: npm test
+      - name: Compile isolated preview without deployment
+        run: npm run build:preview
