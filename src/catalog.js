@@ -1,3 +1,4 @@
+import {wikidataArtistSearch} from "./wikidata.js";
 // No automatic retries: a 350ms delay is not compliant with MusicBrainz's
 // one-request-per-second guidance under concurrent Worker invocations.
 // A per-isolate gate is best-effort only; global rate limiting requires a
@@ -45,7 +46,12 @@ export async function searchArtists(env,query){
  }catch(err){
   if(!(err instanceof CatalogUnavailable))throw err;
   const rows=await env.DB.prepare("SELECT mbid AS id,name FROM artists WHERE lower(name) LIKE ? ORDER BY CASE WHEN lower(name)=? THEN 0 ELSE 1 END,name LIMIT 10").bind("%"+q.toLowerCase()+"%",q.toLowerCase()).all();
-  if(rows.results?.length)return rows.results.map(a=>({...a,disambiguation:"Из локального каталога",cached:true}));
-  throw err;
+  const local=(rows.results||[]).map(a=>({...a,disambiguation:"Из локального каталога",cached:true}));
+  try {
+   const remote=await wikidataArtistSearch(q);
+   const seen=new Set(local.map(a=>a.id.toLowerCase()));
+   return [...local,...remote.filter(a=>!seen.has(a.id.toLowerCase()))];
+  }catch(e){console.warn("Wikidata fallback failed",String(e));if(local.length)return local;throw err}
+
  }
 }
