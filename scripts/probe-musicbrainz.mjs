@@ -11,11 +11,18 @@ const wrapped=async path=>{try{return await fetchImpl(path)}catch(e){upstreamSta
 const resilient=async path=>{
  for(let attempt=0;attempt<3;attempt++){
   try{return await wrapped(path)}catch(e){
-   if(attempt===2||!/MusicBrainz HTTP (429|5\\d\\d)/.test(String(e.message||"")))throw e;
+   if(attempt===2||!/MusicBrainz HTTP (429|5\d\d)/.test(String(e.message||"")))throw e;
    await new Promise(resolve=>setTimeout(resolve,(attempt+1)*2000));
   }
  }
 };
 const r=await musicBrainzFeed([artist],{musicbrainzImpl:resilient});
 console.log(JSON.stringify({source:"MusicBrainz",status:r.status,checked:r.checked,succeeded:r.succeeded,failed:r.failed,releaseCount:r.releases.length,failureTypes:r.failureTypes,scanned:r.scanned,truncated:r.truncated,upstreamStatus}));
-if(r.succeeded!==1)process.exitCode=1;
+if(r.succeeded!==1){
+ if(/^MusicBrainz HTTP (429|5\\d\\d)$/.test(upstreamStatus||"")){
+  console.warn("::warning::MusicBrainz upstream temporarily unavailable; integration remains unverified. This is not a successful live-catalog check.");
+ }else{
+  console.error("::error::MusicBrainz probe failed for a non-transient reason");
+  process.exitCode=1;
+ }
+}
