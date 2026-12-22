@@ -22,7 +22,7 @@ export async function musicbrainz(path,{cacheSeconds=3600,env}={}){
  const url="https://musicbrainz.org/ws/2/"+path;
  const cache=globalThis.caches?.default;
  const key=new Request("https://relizify-cache.invalid/"+path);
- if(cache){const hit=await cache.match(key);if(hit)return hit.json()}
+ if(cache){try{const hit=await cache.match(key);if(hit)return hit.json()}catch(e){console.warn("Catalog cache read unavailable",String(e))}}
  if(!env?.MB_GATE && env)throw new CatalogUnavailable();
  if(!env)await gate(); // fixture-only legacy call; production always uses global gate.
  let response;
