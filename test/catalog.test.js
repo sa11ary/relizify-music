@@ -94,8 +94,23 @@ test("Wikidata fallback rejects fuzzy labels, absent and ambiguous MBIDs",async(
  globalThis.fetch=async url=>{
   const u=String(url);
   if(u.includes("musicbrainz.org"))return new Response("busy",{status:503});
-  if(u.includes("wbsearchentities"))return Response.json({search:[{id:"Q1",label:"The Weeknd Tribute"},{id:"Q2",label:"The Weeknd"},{id:"Q3",label:"The Weeknd"}]});
-  if(u.includes("wbgetentities"))return Response.json({entities:{Q2:{claims:{P434:[{mainsnak:{datavalue:{value:"not-an-mbid"},snaktype:"value"}}]}},Q3:{claims:{P434:[{mainsnak:{datavalue:{value:idA},snaktype:"value"}},{mainsnak:{datavalue:{value:idB},snaktype:"value"}}]}}}});
+  if(u.includes("wbsearchentities")){
+   return Response.json({search:[
+    {id:"Q1",label:"The Weeknd Tribute"},
+    {id:"Q2",label:"The Weeknd"},
+    {id:"Q3",label:"The Weeknd"}
+   ]});
+  }
+  if(u.includes("wbgetentities")){
+   const entities={
+    Q2:{claims:{P434:[{mainsnak:{snaktype:"value",datavalue:{value:"not-an-mbid"}}}]}},
+    Q3:{claims:{P434:[
+     {mainsnak:{snaktype:"value",datavalue:{value:idA}}},
+     {mainsnak:{snaktype:"value",datavalue:{value:idB}}}
+    ]}}
+   };
+   return Response.json({entities});
+  }
   throw Error("Unexpected "+u);
  };
  assert.deepEqual(await searchArtists(db(),"The Weeknd"),[]);
