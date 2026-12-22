@@ -56,8 +56,13 @@ export async function artistReleases(artist,{fetchImpl=fetch,now=new Date()}={})
   const artists=await itunesJson("https://itunes.apple.com/search?"+new URLSearchParams({term:name,entity:"musicArtist",media:"music",limit:"25",country:"US"}),fetchImpl);
   const matches=artists.results.filter(a=>a.wrapperType==="artist"&&normalized(a.artistName)===normalized(name)&&Number.isSafeInteger(a.artistId)&&a.artistId>0);
   const ids=[...new Set(matches.map(a=>a.artistId))];
-  if(ids.length===1){
-   lookupData=await itunesJson("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(ids[0]),entity:"album",limit:"200",country:"US"}),fetchImpl);
+  const corroborated=ids.filter(id=>data.results.some(a=>a.wrapperType==="collection"&&a.collectionType==="Album"&&confirmedArtist(a,name)&&a.artistId===id));
+  const selected=ids.length===1?ids[0]:corroborated.length===1?corroborated[0]:null;
+  if(selected!==null){
+   lookupData=await itunesJson("https://itunes.apple.com/lookup?"+new URLSearchParams({id:String(selected),entity:"album",limit:"200",country:"US"}),fetchImpl);
+   // Identity comes from both the exact artist search and matching album artistId.
+   // Never include a lookup record with a different or missing artistId.
+   lookupData={...lookupData,results:lookupData.results.filter(a=>a.wrapperType!=="collection"||(a.artistId===selected&&confirmedArtist(a,name)))};
   }
  }catch(e){lookupFailure=failure(e)}
  const results=[...data.results,...(lookupData?.results||[])];
