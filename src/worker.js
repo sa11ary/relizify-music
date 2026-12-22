@@ -37,9 +37,11 @@ async function miniappApi(request,env,url){
    // Use the user's verified MusicBrainz artist IDs instead of ambiguous
    // string matching. Keep iTunes as a fallback if the catalog is unavailable.
    const mb=await musicBrainzFeed(artists,{env});
-   if(mb.status==="unavailable"&&artists.length){
+   if(artists.length&&["unavailable","partial","empty"].includes(mb.status)){
     const apple=await releaseFeed(names);
-    feed={...apple,source:apple.source+" (MusicBrainz unavailable)",musicbrainzFailureTypes:mb.failureTypes};
+    const combined=[...mb.releases,...apple.releases].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,36);
+    const bothUnavailable=mb.status==="unavailable"&&apple.status==="unavailable";
+    feed={...mb,releases:combined,status:bothUnavailable?"unavailable":mb.failed||apple.failed?"partial":combined.length?"results":"empty",partial:mb.failed>0||apple.failed>0,source:"MusicBrainz + Apple iTunes (independent catalogs; not exhaustive)",appleStatus:apple.status,appleFailureTypes:apple.failureTypes,musicbrainzFailureTypes:mb.failureTypes};
    }else feed=mb;
   }else{
    names=CURATED_ARTISTS;
